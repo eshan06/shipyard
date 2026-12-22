@@ -36,23 +36,41 @@ function periodProgress(summary: CostSummary): number | null {
   return progress >= 1 ? null : Math.max(0, progress);
 }
 
+/** A team's projects that have cost something, the most expensive first. */
+function spenders(
+  summary: CostSummary,
+  teamId: string,
+): CostSummary["byProject"] {
+  return summary.byProject
+    .filter((p) => p.estimatedUsd > 0 && p.teamId === teamId)
+    .sort((a, b) => b.estimatedUsd - a.estimatedUsd);
+}
+
+/** Narrowest share of the bar, in percent, that a project's name fits in. */
+const NAMED_PERCENT = 8;
+
 /**
- * A team's spend against its budget. The bar is the whole budget, and a marker
- * shows how much of the month has passed, so being ahead or behind is visible.
- * A period that is already over has no marker.
+ * A team's spend against its budget. The bar is the whole budget, filled in by
+ * the projects that spent it, and a marker shows how much of the month has
+ * passed, so being ahead or behind is visible. A period that is already over
+ * has no marker.
  */
 function Budget({
   team,
+  projects,
   progress,
   named,
 }: {
   team: CostSummary["teams"][number];
+  projects: CostSummary["byProject"];
   progress: number | null;
   /** Show the team's name (when there is more than one). */
   named: boolean;
 }): React.JSX.Element {
   const budget = team.budgetUsdMonthly;
-  const name = named ? <h3 className="font-semibold">{team.teamName}</h3> : null;
+  const name = named ? (
+    <h3 className="font-semibold">{team.teamName}</h3>
+  ) : null;
   if (budget == null || budget <= 0) {
     return (
       <div>
@@ -67,6 +85,8 @@ function Budget({
   // Past the budget, the bar grows to the spend and the excess is hatched.
   const scale = Math.max(1, used);
   const percent = (n: number): string => `${Math.round(n * 100)}%`;
+  const filled = (Math.min(1, used) / scale) * 100;
+  const total = projects.reduce((sum, p) => sum + p.estimatedUsd, 0);
   return (
     <div>
       {name}
@@ -85,11 +105,34 @@ function Budget({
         ) : null}
       </p>
       <div className={cn("relative mt-3", progress !== null && "pb-6")}>
-        <div className="flex h-7 border border-ink bg-surface">
+        <div className="flex h-9 border border-ink bg-surface">
           <span
-            className="bg-hull"
-            style={{ width: `${(Math.min(1, used) / scale) * 100}%` }}
-          />
+            className="flex gap-0.5 bg-surface"
+            style={{ width: `${filled}%` }}
+          >
+            {total > 0 ? (
+              projects.map((p) => {
+                const share = p.estimatedUsd / total;
+                return (
+                  <span
+                    key={p.projectId}
+                    aria-hidden
+                    title={`${p.projectName}, ${formatUsd(p.estimatedUsd)}`}
+                    className="flex min-w-0 items-center overflow-hidden bg-hull text-sm text-surface"
+                    style={{ flex: `${share} 1 0` }}
+                  >
+                    {share * filled > NAMED_PERCENT ? (
+                      <span className="truncate px-2 max-sm:hidden">
+                        {p.projectName}
+                      </span>
+                    ) : null}
+                  </span>
+                );
+              })
+            ) : (
+              <span className="flex-1 bg-hull" />
+            )}
+          </span>
           {used > 1 ? (
             <span
               className={bars.failed}
@@ -101,7 +144,7 @@ function Budget({
           <>
             <span
               aria-hidden
-              className="absolute -top-1 h-9 w-0.5 bg-ink outline outline-1 outline-surface"
+              className="absolute -top-1 h-11 w-0.5 bg-ink outline outline-1 outline-surface"
               style={{ left: `${(progress / scale) * 100}%` }}
             />
             <span
@@ -149,15 +192,15 @@ function DailySpend({ summary }: { summary: CostSummary }): React.JSX.Element {
         {utcDay(top.date)}.
       </figcaption>
       <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3">
-        <div
-          aria-hidden
-          className="relative w-9 text-right text-xs text-mid"
-        >
+        <div aria-hidden className="relative w-9 text-right text-xs text-mid">
           <span className="absolute right-0 top-0 -translate-y-1/2">
             {formatUsd(max, digits)}
           </span>
           <span className="absolute right-0 top-1/2 -translate-y-1/2">
-            {formatUsd(max / 2, max / 2 < 10 && max / 2 !== Math.round(max / 2) ? 2 : digits)}
+            {formatUsd(
+              max / 2,
+              max / 2 < 10 && max / 2 !== Math.round(max / 2) ? 2 : digits,
+            )}
           </span>
         </div>
         <div className="relative h-52 border-b border-ink">
@@ -208,19 +251,19 @@ function DailySpend({ summary }: { summary: CostSummary }): React.JSX.Element {
 }
 
 /** Which projects the money went to, largest first. */
-function ProjectSpend({ summary }: { summary: CostSummary }): React.JSX.Element {
+function ProjectSpend({
+  summary,
+}: {
+  summary: CostSummary;
+}): React.JSX.Element {
   const rows = [...summary.byProject].sort(
     (a, b) => b.estimatedUsd - a.estimatedUsd,
   );
-  const largest = Math.max(0.01, ...rows.map((p) => p.estimatedUsd));
   return (
-    <Table>
+    <Table className="max-w-2xl">
       <thead>
         <tr>
           <Th>Project</Th>
-          <Th className="w-2/5 max-sm:hidden">
-            <span className="sr-only">Compared</span>
-          </Th>
           <Th className="text-right">Share</Th>
           <Th className="text-right">Estimated</Th>
         </tr>
@@ -229,15 +272,12 @@ function ProjectSpend({ summary }: { summary: CostSummary }): React.JSX.Element 
         {rows.map((p) => (
           <Tr key={p.projectId} interactive>
             <Td>
-              <RowLink href={`/projects/${p.projectId}`} className="font-medium">
+              <RowLink
+                href={`/projects/${p.projectId}`}
+                className="font-medium"
+              >
                 {p.projectName}
               </RowLink>
-            </Td>
-            <Td aria-hidden className="max-sm:hidden">
-              <span
-                className="block h-2 bg-hull"
-                style={{ width: `${(p.estimatedUsd / largest) * 100}%` }}
-              />
             </Td>
             <Td className="text-right text-mid">
               {summary.totalUsd > 0
@@ -285,6 +325,7 @@ export default function CostsPage(): React.JSX.Element {
               <Budget
                 key={team.teamId}
                 team={team}
+                projects={spenders(summary, team.teamId)}
                 progress={periodProgress(summary)}
                 named={summary.teams.length > 1}
               />

@@ -9,7 +9,8 @@ import { cn } from "@/lib/utils";
 /**
  * Button style variants. `primary` is the one filled button on a view; `danger`
  * is outlined where an action starts and `dangerSolid` where it is confirmed;
- * `quiet` is a text button.
+ * `quiet` is a text button, and `quietDanger` one that starts something
+ * destructive.
  */
 const buttonVariants = cva(
   "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap border text-base font-semibold disabled:pointer-events-none disabled:opacity-45 coarse:min-h-11 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
@@ -23,6 +24,8 @@ const buttonVariants = cva(
         dangerSolid:
           "border-oxide bg-oxide text-surface hover:bg-transparent hover:text-oxide",
         quiet: "border-transparent text-ink hover:bg-water",
+        quietDanger:
+          "border-transparent text-oxide hover:bg-oxide hover:text-surface",
       },
       size: {
         default: "h-9 px-3.5",

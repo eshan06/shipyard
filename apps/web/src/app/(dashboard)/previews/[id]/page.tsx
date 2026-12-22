@@ -8,11 +8,11 @@ import { toast } from "sonner";
 
 import { BerthStrip } from "@/components/berth-chart";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { DeploymentProgress } from "@/components/deployment-progress";
+import { CopyButton } from "@/components/copy-button";
+import { DeploymentRun } from "@/components/deployment-run";
 import { DeploymentsTable } from "@/components/deployments-table";
 import { Fact, Facts } from "@/components/facts";
-import { LogViewer } from "@/components/log-viewer";
-import { PageHeader, SectionHeader } from "@/components/page-header";
+import { PageHeader } from "@/components/page-header";
 import { PreviewTitle } from "@/components/preview-name";
 import { EmptyState, ErrorState, LoadingRows } from "@/components/states";
 import { Status } from "@/components/status";
@@ -21,7 +21,7 @@ import { Table, Td, Th, Tr } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ANALYTICS_EVENTS, trackEvent } from "@/lib/analytics";
 import { api, ApiError } from "@/lib/api";
-import { departureFor, isInFlight } from "@/lib/berth";
+import { berthFor, isInFlight, noteFor } from "@/lib/berth";
 import {
   usePreview,
   usePreviewCosts,
@@ -38,9 +38,10 @@ import {
 import { previewOpenTarget } from "@/lib/preview-link";
 import { usePreviewStatus } from "@/lib/sse";
 import { absoluteTime, relativeTime } from "@/lib/time";
-import { formatUsd, shortSha } from "@/lib/utils";
+import { useNow } from "@/lib/use-now";
+import { formatDuration, formatUsd, shortSha } from "@/lib/utils";
 
-import type { PreviewDetail, Service } from "@/lib/api-types";
+import type { Deployment, PreviewDetail } from "@/lib/api-types";
 
 const PARENT = { href: "/previews", label: "All previews" };
 
@@ -52,7 +53,12 @@ const ACTION_EVENT = {
   destroy: ANALYTICS_EVENTS.previewDestroyed,
 } as const;
 
-/** Redeploy, pin, stop, and destroy, offered when the preview's state allows. */
+/**
+ * What can be done with a preview in its current state. The one filled button
+ * is what you most likely came for: opening it while it runs, and getting it
+ * running again when it doesn't. A destroyed preview can't come back, so it
+ * offers nothing.
+ */
 function PreviewActions({
   preview,
   liveUrl,
@@ -61,14 +67,15 @@ function PreviewActions({
   preview: PreviewDetail;
   liveUrl: string | null;
   onRefresh: () => void;
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const [busy, setBusy] = React.useState(false);
   const [confirm, setConfirm] = React.useState<"stop" | "destroy" | null>(null);
 
   const url = liveUrl ?? preview.url;
-  const gone =
-    preview.status === "DESTROYED" || preview.status === "DESTROYING";
-  const stoppable = !gone && preview.status !== "STOPPED";
+  const { status } = preview;
+  const gone = status === "DESTROYED" || status === "DESTROYING";
+  const openable = url !== null && !gone;
+  const down = status === "STOPPED" || status === "FAILED";
 
   /** Run an action, then refresh and say what happened. */
   const run = async (
@@ -92,22 +99,11 @@ function PreviewActions({
     }
   };
 
+  if (gone) return null;
   return (
     <>
-      <Button
-        disabled={busy}
-        onClick={() =>
-          void run(
-            "redeploy",
-            () => api.redeployPreview(preview.id),
-            "Redeploy started",
-          )
-        }
-      >
-        Redeploy
-      </Button>
-      {url && !gone ? (
-        <Button asChild variant="outline">
+      {openable ? (
+        <Button asChild>
           <a
             href={previewOpenTarget({ id: preview.id, url }).href ?? url}
             target="_blank"
@@ -119,41 +115,54 @@ function PreviewActions({
           </a>
         </Button>
       ) : null}
-      {gone ? null : (
+      <Button
+        variant={down ? "primary" : "outline"}
+        disabled={busy}
+        onClick={() =>
+          void run(
+            "redeploy",
+            () => api.redeployPreview(preview.id),
+            "Redeploy started",
+          )
+        }
+      >
+        Redeploy
+      </Button>
+      <span className="flex max-sm:-ml-3.5">
+        {status === "FAILED" ? null : (
+          <Button
+            variant="quiet"
+            disabled={busy}
+            onClick={() =>
+              void run(
+                "pin",
+                () => api.pinPreview(preview.id, !preview.isPinned),
+                preview.isPinned
+                  ? "Unpinned, auto-stop is back on"
+                  : "Pinned, auto-stop is off",
+              )
+            }
+          >
+            {preview.isPinned ? "Unpin" : "Pin"}
+          </Button>
+        )}
+        {down ? null : (
+          <Button
+            variant="quiet"
+            disabled={busy}
+            onClick={() => setConfirm("stop")}
+          >
+            Stop
+          </Button>
+        )}
         <Button
-          variant="outline"
-          disabled={busy}
-          onClick={() =>
-            void run(
-              "pin",
-              () => api.pinPreview(preview.id, !preview.isPinned),
-              preview.isPinned
-                ? "Unpinned, auto-stop is back on"
-                : "Pinned, auto-stop is off",
-            )
-          }
-        >
-          {preview.isPinned ? "Unpin" : "Pin"}
-        </Button>
-      )}
-      {stoppable ? (
-        <Button
-          variant="outline"
-          disabled={busy}
-          onClick={() => setConfirm("stop")}
-        >
-          Stop
-        </Button>
-      ) : null}
-      {gone ? null : (
-        <Button
-          variant="danger"
+          variant="quietDanger"
           disabled={busy}
           onClick={() => setConfirm("destroy")}
         >
           Destroy
         </Button>
-      )}
+      </span>
 
       <ConfirmDialog
         open={confirm === "stop"}
@@ -188,59 +197,106 @@ function PreviewActions({
   );
 }
 
-/** One service: its image and port, and whether it is up. */
-function ServiceRow({ s }: { s: Service }): React.JSX.Element {
+/** What follows from the preview's status, for the reader deciding what to do. */
+function outlook(preview: PreviewDetail): string {
+  switch (preview.status) {
+    case "RUNNING":
+    case "DEGRADED": {
+      const next = preview.isPinned
+        ? "Runs until someone unpins or stops it, or its pull request closes."
+        : `It stops after ${preview.autoStopMinutes} minutes without a push or a deploy.`;
+      return preview.status === "DEGRADED"
+        ? `One of its services is unhealthy. ${next}`
+        : next;
+    }
+    case "STOPPED":
+      return "Redeploy to start it again.";
+    case "FAILED":
+      return "Push a fix, or redeploy to try the same commit again.";
+    case "DESTROYING":
+      return "Its containers and everything stored in them are being removed.";
+    case "DESTROYED":
+      return "Its containers and everything stored in them are gone. Reopening the pull request makes a new preview.";
+    default:
+      return "It opens once every service is healthy.";
+  }
+}
+
+/** The state of things in words, beside the preview's bar. */
+function Outlook({
+  preview,
+  deployments,
+}: {
+  preview: PreviewDetail;
+  deployments: readonly Deployment[];
+}): React.JSX.Element {
+  const now = useNow(isInFlight(preview.status));
+  const note = noteFor(berthFor(preview, deployments, now), now);
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 border-b border-line py-2.5">
-      <span className="truncate font-semibold">{s.name}</span>
-      <Status status={s.status} kind="service" />
-      <span className="truncate text-sm text-mid">
-        {s.image ?? "Built from source"}
-      </span>
-      <span className="text-right text-sm text-mid">
-        {s.ports.length > 0
-          ? `port${s.ports.length > 1 ? "s" : ""} ${s.ports.join(", ")}`
-          : ""}
-      </span>
-      {s.restartCount > 0 ? (
-        <span className="col-span-2 text-sm">
-          Restarted {s.restartCount}{" "}
-          {s.restartCount === 1 ? "time" : "times"}
-        </span>
-      ) : null}
-    </li>
+    <>
+      <p className="font-semibold">{note.full}</p>
+      <p className="text-pretty text-sm text-mid">{outlook(preview)}</p>
+    </>
   );
 }
 
-/** What auto-stop will do, in words. */
-function autoStopLine(preview: PreviewDetail): string {
-  if (preview.isPinned) return "Off while pinned";
-  const after = `After ${preview.autoStopMinutes} idle minutes`;
-  const departure = departureFor(preview);
-  return departure?.kind === "stop"
-    ? `${after}, next ${absoluteTime(new Date(departure.at).toISOString())}`
-    : after;
+/** What the latest deployment was, beside the wedge that opens it out. */
+function RunHeading({ run }: { run: Deployment }): React.JSX.Element {
+  return (
+    <>
+      <h2 className="text-lg font-bold">Latest deployment</h2>
+      <p className="text-sm text-mid">
+        {TRIGGER_LABEL[run.trigger]}{" "}
+        <time dateTime={run.queuedAt} title={absoluteTime(run.queuedAt)}>
+          {relativeTime(run.queuedAt)}
+        </time>
+        {run.durationMs != null
+          ? `, took ${formatDuration(run.durationMs)}`
+          : ""}
+      </p>
+      {run.status === "FAILED" && run.errorSummary ? (
+        <p className="mt-1.5 text-oxide [overflow-wrap:anywhere]">
+          {run.errorSummary}
+        </p>
+      ) : null}
+    </>
+  );
 }
 
-/** The preview's address and schedule. */
+/** Where the preview comes from, and its dates. */
 function PreviewFacts({
   preview,
-  url,
 }: {
   preview: PreviewDetail;
-  url: string | null;
 }): React.JSX.Element {
+  const pr = preview.pullRequest;
   return (
     <Facts>
-      <Fact label="Address">
-        {url ?? "Assigned once it is running"}
+      <Fact label="Project">
+        <Link
+          href={`/projects/${preview.projectId}`}
+          className="underline decoration-mid underline-offset-4 hover:decoration-2"
+        >
+          {preview.project.name}
+        </Link>
       </Fact>
-      <Fact label="Auto-stop">{autoStopLine(preview)}</Fact>
-      {preview.expiresAt ? (
-        <Fact label="Teardown">{absoluteTime(preview.expiresAt)}</Fact>
+      {preview.branch ? (
+        <Fact label="Branch">
+          {preview.branch}
+          {pr ? ` into ${pr.baseRef}` : ""}
+        </Fact>
+      ) : null}
+      {pr ? <Fact label="Author">{pr.authorLogin}</Fact> : null}
+      {preview.commitSha ? (
+        <Fact label="Commit" mono>
+          {shortSha(preview.commitSha)}
+        </Fact>
       ) : null}
       <Fact label="Last activity">{relativeTime(preview.lastActivityAt)}</Fact>
       <Fact label="Created">{absoluteTime(preview.createdAt)}</Fact>
+      {preview.expiresAt ? (
+        <Fact label="Teardown">{absoluteTime(preview.expiresAt)}</Fact>
+      ) : null}
       {preview.destroyedAt ? (
         <Fact label="Destroyed">{absoluteTime(preview.destroyedAt)}</Fact>
       ) : null}
@@ -276,7 +332,9 @@ function TabData({
     );
   }
   if (!query.data) {
-    return <LoadingRows rows={3} label={`Loading ${what}`} className="border-t-0" />;
+    return (
+      <LoadingRows rows={3} label={`Loading ${what}`} className="border-t-0" />
+    );
   }
   if (query.data.data.length === 0) {
     return <EmptyState {...empty} className="border-t-0" />;
@@ -285,9 +343,10 @@ function TabData({
 }
 
 /**
- * The Preview detail page: status and actions, the preview's own strip of the
- * berth chart, its latest deployment with live output, its services, and its
- * history, reviewers, variables, and cost.
+ * The Preview detail page, which reads downwards from far to near: the
+ * preview's own strip of the berth chart, its latest deployment opened out into
+ * a lane per service, and the log those lanes come from. Then its history,
+ * reviewers, variables, and cost.
  */
 export default function PreviewDetailPage(): React.JSX.Element {
   const params = useParams<{ id: string }>();
@@ -366,37 +425,31 @@ export default function PreviewDetailPage(): React.JSX.Element {
   const pr = preview.pullRequest;
   const history = deployments.data?.data ?? [];
   const latest = history[0];
+  const url = liveUrl ?? preview.url;
+  const reachable =
+    preview.status === "RUNNING" || preview.status === "DEGRADED";
 
   return (
     <>
       <PageHeader
         parent={PARENT}
         title={pr ? <PreviewTitle {...pr} /> : preview.name}
+        long={(pr?.title ?? preview.name).length > 80}
         summary={
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
+          <div className="flex min-h-9 flex-wrap items-center gap-x-6">
             <Status
               status={preview.status}
               kind="preview"
               className="font-semibold text-ink"
             />
-            <Link
-              href={`/projects/${preview.projectId}`}
-              className="underline decoration-line underline-offset-4 hover:decoration-ink"
-            >
-              {preview.project.name}
-            </Link>
-            {preview.branch ? (
-              <span className="min-w-0 [overflow-wrap:anywhere]">
-                {preview.branch}
-                {pr ? ` into ${pr.baseRef}` : ""}
+            {url && reachable ? (
+              <span className="flex min-w-0 items-center gap-1">
+                <span className="min-w-0 text-ink [overflow-wrap:anywhere]">
+                  {url.replace(/^https?:\/\//, "")}
+                </span>
+                <CopyButton value={url} what="address" />
               </span>
             ) : null}
-            {preview.commitSha ? (
-              <span className="font-mono text-sm">
-                {shortSha(preview.commitSha)}
-              </span>
-            ) : null}
-            {pr ? <span>{pr.authorLogin}</span> : null}
           </div>
         }
         actions={
@@ -412,60 +465,35 @@ export default function PreviewDetailPage(): React.JSX.Element {
       />
 
       {deployments.data || deployments.error ? (
-        <BerthStrip preview={preview} deployments={history} />
-      ) : null}
-
-      <div className="mt-10 grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <section className="min-w-0">
-          <SectionHeader
-            title="Latest deployment"
-            actions={
-              latest ? (
-                <span className="text-mid">
-                  {TRIGGER_LABEL[latest.trigger]}{" "}
-                  {relativeTime(latest.queuedAt)}
-                </span>
-              ) : null
-            }
+        <>
+          <BerthStrip
+            preview={preview}
+            deployments={history}
+            aside={<Outlook preview={preview} deployments={history} />}
+            opened={latest}
+            heading={latest ? <RunHeading run={latest} /> : null}
           />
-          {latest ? <DeploymentProgress deployment={latest} /> : null}
-          {latest?.status === "FAILED" && latest.errorSummary ? (
-            <p className="mt-5 max-w-prose border-l-4 border-oxide pl-3 [overflow-wrap:anywhere]">
-              {latest.errorSummary}
-            </p>
-          ) : null}
-          <div className="mt-5">
-            <LogViewer
-              deploymentId={latest?.id}
-              active={latest ? isInFlight(latest.status) : false}
-              heightClass="h-96 max-h-[60dvh]"
-            />
-          </div>
-        </section>
-
-        <aside className="grid content-start gap-10">
-          <section>
-            <h2 className="mb-3 text-lg font-bold">Services</h2>
-            {preview.services.length > 0 ? (
-              <ul className="border-t border-line">
-                {preview.services.map((s) => (
-                  <ServiceRow key={s.id} s={s} />
-                ))}
-              </ul>
-            ) : (
-              <p className="border-t border-line pt-2.5 text-mid">
-                {preview.status === "DESTROYED"
-                  ? "Removed when the preview was destroyed."
-                  : "They appear with the first deployment."}
-              </p>
-            )}
-          </section>
-          <section>
-            <h2 className="mb-3 text-lg font-bold">Details</h2>
-            <PreviewFacts preview={preview} url={liveUrl ?? preview.url} />
-          </section>
-        </aside>
-      </div>
+          {latest ? (
+            <DeploymentRun
+              deployment={latest}
+              services={preview.services}
+              current
+            >
+              <PreviewFacts preview={preview} />
+            </DeploymentRun>
+          ) : (
+            <div className="mt-8 max-w-md">
+              <PreviewFacts preview={preview} />
+            </div>
+          )}
+        </>
+      ) : (
+        <LoadingRows
+          rows={8}
+          label="Loading its deployments"
+          className="mt-9"
+        />
+      )}
 
       <Tabs value={tab} onValueChange={setTab} className="mt-12">
         <TabsList>
@@ -497,7 +525,8 @@ export default function PreviewDetailPage(): React.JSX.Element {
             query={reviews}
             empty={{
               title: "No reviewers",
-              description: "People asked to review the pull request appear here.",
+              description:
+                "People asked to review the pull request appear here.",
             }}
           >
             <Table className="max-w-2xl">
@@ -529,7 +558,8 @@ export default function PreviewDetailPage(): React.JSX.Element {
             query={env}
             empty={{
               title: "No environment variables",
-              description: "Add them on the project and every preview gets them.",
+              description:
+                "Add them on the project and every preview gets them.",
             }}
           >
             <Table>

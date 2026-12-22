@@ -108,10 +108,13 @@ function PreviewRow({
  * status. A row opens the preview's page; "Open" goes to the environment.
  */
 export default function PreviewsPage(): React.JSX.Element {
-  // Seed the project filter from the `?projectId=` query param so deep links
-  // from a project land pre-filtered.
+  // Seed the filters from the query, so links from a project or from the counts
+  // on the Overview land pre-filtered.
   const searchParams = useSearchParams();
-  const [status, setStatus] = React.useState<string>(ALL);
+  const [status, setStatus] = React.useState<string>(() => {
+    const wanted = searchParams.get("status") ?? "";
+    return wanted in PREVIEW_STATUS_DISPLAY ? wanted : ALL;
+  });
   const [projectId, setProjectId] = React.useState<string>(
     () => searchParams.get("projectId") ?? ALL,
   );

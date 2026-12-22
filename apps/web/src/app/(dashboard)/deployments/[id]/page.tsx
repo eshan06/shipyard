@@ -6,9 +6,8 @@ import * as React from "react";
 import { toast } from "sonner";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { DeploymentProgress } from "@/components/deployment-progress";
+import { DeploymentRun } from "@/components/deployment-run";
 import { Fact, Facts } from "@/components/facts";
-import { LogViewer } from "@/components/log-viewer";
 import { PageHeader } from "@/components/page-header";
 import { PreviewTitle } from "@/components/preview-name";
 import { ErrorState, LoadingRows } from "@/components/states";
@@ -79,6 +78,7 @@ export default function DeploymentDetailPage(): React.JSX.Element {
       <PageHeader
         parent={PARENT}
         title={pr ? <PreviewTitle {...pr} /> : (name ?? "Deployment")}
+        long={(pr?.title.length ?? 0) > 80}
         summary={
           <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
             <Status
@@ -111,27 +111,19 @@ export default function DeploymentDetailPage(): React.JSX.Element {
         }
       />
 
-      <div className="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="min-w-0">
-          <DeploymentProgress deployment={deployment} />
-          {reason ? (
-            <p
-              role="alert"
-              className="mt-5 max-w-prose border-l-4 border-oxide pl-3 [overflow-wrap:anywhere]"
-            >
-              {reason}
-            </p>
-          ) : null}
-          <div className="mt-5">
-            <LogViewer
-              deploymentId={deployment.id}
-              active={active}
-              heightClass="h-[32rem] max-h-[70dvh]"
-            />
-          </div>
-        </div>
-
-        <aside className="grid content-start gap-10">
+      {reason ? (
+        <p
+          role="alert"
+          className="mb-6 max-w-prose text-md text-oxide [overflow-wrap:anywhere]"
+        >
+          {reason}
+        </p>
+      ) : null}
+      <DeploymentRun
+        deployment={deployment}
+        services={preview.data?.services ?? []}
+      >
+        <div className="grid content-start gap-10">
           <section>
             <h2 className="mb-3 text-lg font-bold">Timing</h2>
             <Facts>
@@ -161,23 +153,19 @@ export default function DeploymentDetailPage(): React.JSX.Element {
                   <Status status={build.status} kind="build" />
                 </Fact>
                 {build.imageTag ? (
-                  <Fact label="Image">
-                    {build.imageTag}
-                  </Fact>
+                  <Fact label="Image">{build.imageTag}</Fact>
                 ) : null}
                 <Fact label="Cache">
                   {build.cacheHit ? "Used cached layers" : "Not used"}
                 </Fact>
                 {build.exitCode != null ? (
-                  <Fact label="Exit code">
-                    {build.exitCode}
-                  </Fact>
+                  <Fact label="Exit code">{build.exitCode}</Fact>
                 ) : null}
               </Facts>
             </section>
           ) : null}
-        </aside>
-      </div>
+        </div>
+      </DeploymentRun>
 
       <ConfirmDialog
         open={confirmCancel}

@@ -46,15 +46,24 @@ subdomain.
 
 ## Editing
 
-Everything is in `index.html`. The colors are the dashboard's light theme and
+Everything is in `index.html`. The colors are the dashboard's two themes and
 the status marks are its marks, so change them together with
 `apps/web/src/app/globals.css` and `apps/web/src/components/status.tsx`.
 
-The chart in the first screen is an ordered list drawn with CSS. Each stretch
-has a start (`--at`) and a length (`--w`) out of 100, set once for the wide
-layout and once for the narrow one, and the column and row sizes of `.day` must
-match them. The sweep plays once; with reduced motion the finished chart shows
+The chart in the first screen is drawn to scale, twice. The top row is a day
+from 9 AM to 5 PM and the rows under it are the first 92 seconds of that day,
+enlarged, with one lane per service. `--at` and `--w` are a stretch's start and
+length as a percentage of the axis it sits on: for the day, minutes since 9 AM
+divided by 480; for the lanes, seconds. The lanes follow what
+`packages/deploy-engine/src/orchestrator.ts` does, which is one service at a
+time: get its image, start it, wait for its health check.
+
+The opening is CSS only and plays once. The day's line stops at 9:12 while the
+92 seconds fill in, then runs on. With reduced motion the finished chart shows
 straight away.
+
+The page follows the visitor's light or dark setting, and so do the
+screenshots: each one in `docs/media/` that the page uses has a `-dark` twin.
 
 The fonts are the Latin files `next/font` builds for the dashboard, Archivo and
 Chivo Mono. Their license is in [`fonts/OFL.txt`](fonts/OFL.txt).

@@ -17,7 +17,7 @@ browser, not just read the diff.
 Think Vercel preview deployments, but built for teams that need databases,
 backend services, seeded data, and cleanup automation.
 
-![Shipyard overview — live snapshot of preview environments and recent activity](docs/media/overview.png)
+![Shipyard overview — every preview on a timeline, from its builds to its scheduled auto-stop](docs/media/overview.png)
 
 ## Features
 
@@ -26,8 +26,8 @@ backend services, seeded data, and cleanup automation.
 - 🌱 **Seeded test data** — believable data in every preview via seed templates
 - 🔐 **Protected secrets** — env vars encrypted at rest, injected just-in-time
 - 🧹 **Cleanup automation** — auto-stop idle previews, destroy on PR close
-- 📊 **Dashboard** — active previews, deploy status, live logs, costs, reviewers,
-  and failed builds at a glance
+- 📊 **Dashboard** — every preview on one timeline, plus live logs, costs,
+  reviewers, and failed builds
 - 💸 **Cost tracking** — per-preview usage rolled up to dollars, with budgets
 
 ## Try it
@@ -50,15 +50,15 @@ See [`docs/DEMO.md`](./docs/DEMO.md) for how it works and how to deploy it.
 
 ## Screenshots
 
-**Every preview environment across your projects** — one card per PR, status at
-a glance:
+**Every preview environment across your projects** — one row per PR, with its
+status and when it will auto-stop:
 
 ![Previews — every live preview environment across your projects](docs/media/previews.png)
 
 **Preview detail** — services with health, live deployment logs streamed over
 SSE, and one-click redeploy / stop / destroy:
 
-![Preview detail — healthy services and live deployment logs](docs/media/preview-detail.png)
+![Preview detail — a redeploy in progress, with its log streaming in](docs/media/preview-detail.png)
 
 **Deployments** — build-and-start runs with success rate, durations, and
 failures that need triage:

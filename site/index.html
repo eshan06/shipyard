@@ -3,18 +3,20 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Shipyard — a live environment for every pull request</title>
-<meta name="description" content="Shipyard gives every pull request its own live environment, with the web app, API, database and cache, then tears it down when the pull request closes. Try the interactive demo." />
-<meta name="theme-color" content="#e4eae7" />
+<title>Shipyard: a running copy of your app for every pull request</title>
+<meta name="description" content="Shipyard starts the web app, API, database and cache for each pull request, rebuilds them on every push, and removes them when the pull request closes. Try the dashboard in your browser." />
+<meta name="theme-color" content="#e4eae7" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#0c2a33" media="(prefers-color-scheme: dark)" />
 
 <meta property="og:type" content="website" />
-<meta property="og:title" content="Shipyard — a live environment for every pull request" />
-<meta property="og:description" content="Disposable full-stack preview environments for each pull request, with live logs, cost tracking and an LLM code reviewer." />
+<meta property="og:title" content="Shipyard: a running copy of your app for every pull request" />
+<meta property="og:description" content="Started when the pull request opens, rebuilt on every push, removed when it closes. With live logs, costs and a code review." />
 <meta property="og:image" content="__SITE_URL__img/overview.png" />
 <meta name="twitter:card" content="summary_large_image" />
 
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'><path fill='%23eef2f0' stroke='%230b2b33' stroke-width='2' d='M1 1h20v20H1z'/><path fill='%230b2b33' d='M6.5 6.5h9v9h-9z'/></svg>" />
 <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="fonts/chivo-mono.woff2" as="font" type="font/woff2" crossorigin />
 
 <style>
 @font-face {
@@ -31,8 +33,9 @@
   font-display: swap;
 }
 
-/* The dashboard's light tokens (apps/web/src/app/globals.css), same meanings:
-   yellow is work in progress and nothing else, water is time already passed. */
+/* The dashboard's tokens (apps/web/src/app/globals.css), same meanings: yellow
+   is a deploy and nothing else, water is time already passed, pitch is the
+   dark half of a yellow mark in both themes. */
 :root {
   --ground: #e4eae7;
   --surface: #eef2f0;
@@ -42,10 +45,27 @@
   --line: #b4c3bf;
   --hull: #14505b;
   --signal: #f4c400;
+  --pitch: #0b2b33;
 
   --mono: "Chivo Mono", ui-monospace, Menlo, monospace;
   --pad: clamp(16px, 3.6vw, 52px);
-  color-scheme: light;
+  /* The column of names and times. Everything after it is on the time side. */
+  --names: clamp(200px, 19vw, 280px);
+  --quay: 5px;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #0c2a33;
+    --surface: #113641;
+    --water: #07212a;
+    --ink: #e2ece9;
+    --mid: #a3babb;
+    --line: #2b4f5a;
+    --hull: #7db8b8;
+    --signal: #f6c915;
+    --pitch: #07212a;
+  }
 }
 
 *, ::before, ::after { box-sizing: border-box; }
@@ -65,7 +85,7 @@ a:hover { text-decoration-thickness: 2px; }
 code, pre { font-family: var(--mono); }
 code { font-size: 0.9em; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
-::selection { background: var(--signal); color: var(--ink); }
+::selection { background: var(--signal); color: var(--pitch); }
 [id] { scroll-margin-top: 24px; }
 
 .wrap { max-width: 1520px; margin-inline: auto; padding-inline: var(--pad); }
@@ -76,13 +96,17 @@ code { font-size: 0.9em; }
 .skip:focus { top: 8px; }
 
 h1, h2, h3, h4 { text-wrap: balance; }
-h2, h3 { font-weight: 750; font-stretch: 108%; letter-spacing: -0.015em; }
-h2 { font-size: clamp(28px, 3vw, 38px); line-height: 1.12; }
-h3 { font-size: clamp(23px, 2.1vw, 28px); line-height: 1.18; }
-h4 { font-size: 18px; line-height: 26px; font-weight: 700; }
-.text { max-width: 62ch; }
+h1, h2, h3 { font-weight: 750; font-stretch: 108%; letter-spacing: -0.015em; }
+h1 {
+  font-size: clamp(38px, 5.15vw, 82px); line-height: 1; font-weight: 800;
+  font-stretch: 112%; letter-spacing: -0.035em; max-width: 21ch;
+}
+h2 { font-size: clamp(27px, 2.7vw, 36px); line-height: 1.14; }
+h3 { font-size: 20px; line-height: 28px; }
+.text { max-width: 62ch; text-wrap: pretty; }
 .small { font-size: 15px; line-height: 22px; color: var(--mid); }
-h3 + .text, h4 + .text, h2 + .text { margin-top: 10px; }
+h2 + .text { margin-top: 12px; }
+h3 + .text { margin-top: 4px; }
 
 .btn {
   display: inline-flex; align-items: center; min-height: 46px; padding: 0 20px;
@@ -91,7 +115,7 @@ h3 + .text, h4 + .text, h2 + .text { margin-top: 10px; }
 .btn:hover { background: var(--water); }
 .btn.main { background: var(--ink); color: var(--surface); }
 .btn.main:hover { background: var(--hull); border-color: var(--hull); }
-.btns { display: flex; flex-wrap: wrap; gap: 12px; }
+.btns { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
 
 /* Header */
 .top { border-bottom: 1px solid var(--ink); }
@@ -107,181 +131,216 @@ h3 + .text, h4 + .text, h2 + .text { margin-top: 10px; }
 .top .btn { min-height: 42px; padding-inline: 16px; }
 
 /* First screen */
-.hero { padding-top: clamp(28px, 4.4vw, 60px); }
-.hero-text { display: grid; gap: 20px; }
-h1 {
-  font-size: clamp(36px, 5vw, 72px); line-height: 1; font-weight: 800;
-  font-stretch: 112%; letter-spacing: -0.035em; max-width: 13ch;
-}
-.hero-text .btns { margin-top: 20px; }
-.hero-text .small { margin-top: 12px; }
+.hero { padding-top: clamp(28px, 3.6vw, 52px); }
+.intro { display: grid; gap: 22px; margin-top: clamp(20px, 2vw, 30px); }
 
-/* The chart. One pull request, seven stretches of time.
-   --at and --w place each stretch on a 0-100 scale; "now" ends at --end. The
-   sweep is one linear pass, so each stretch fills as the line crosses it. It
-   plays once, and with motion off (or no support) the chart is just finished. */
-.chart {
-  --t: 8s; --wait: 0.5s; --end: 92;
-  margin-top: clamp(32px, 4vw, 52px);
-}
-.berth { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 20px; padding-bottom: 14px; }
-.berth b { font-weight: 750; margin-right: 8px; }
-.plot { position: relative; }
-.day { display: grid; }
-.s1 { --at: 0; --w: 8; }
-.s2 { --at: 8; --w: 12; }
-.s3 { --at: 20; --w: 13; }
-.s4 { --at: 33; --w: 19; }
-.s5 { --at: 52; --w: 20; }
-.s5a { --at: 52; --w: 5; }
-.s5b { --at: 57; --w: 4; }
-.s5c { --at: 61; --w: 11; }
-.s6 { --at: 72; --w: 11; }
-.s7 { --at: 83; --w: 9; }
-
-.track { background: var(--surface); }
-.fill { position: relative; display: flex; height: 100%; background: var(--water); }
-.bar { position: relative; flex: 1 1 0; }
-.mark { flex: none; width: 15px; height: 15px; }
-.name { display: flex; align-items: center; gap: 9px; font-weight: 700; }
-.day .small { text-wrap: pretty; }
-
-/* What each stretch is made of, matching its status mark. */
-.building { border: 2px solid var(--ink); background: repeating-linear-gradient(var(--run), var(--signal) 0 7px, var(--ink) 7px 11px); }
-.deploying { border: 2px solid var(--ink); background: repeating-linear-gradient(var(--run), var(--signal) 0 16px, var(--ink) 16px 32px); }
+/* What a stretch of time is made of, matching the status marks. */
+.building, .deploying, .build { border: 1.5px solid var(--ink); }
+.building { background: repeating-linear-gradient(var(--run, 90deg), var(--signal) 0 5px, var(--pitch) 5px 8px); }
+.deploying { background: repeating-linear-gradient(var(--run, 90deg), var(--signal) 0 12px, var(--pitch) 12px 24px); }
+.build { background: var(--signal); }
 .live { background: var(--hull); color: var(--surface); }
-.gone { background: repeating-linear-gradient(135deg, var(--water) 0 6px, var(--mid) 6px 8px); border: 2px solid var(--mid); }
+.idle { background: linear-gradient(var(--mid) 0 0) center / 100% 2px no-repeat; }
+.gone { background: repeating-linear-gradient(135deg, var(--water) 0 4px, var(--mid) 4px 6px); border: 1.5px solid var(--mid); }
+.mark { flex: none; width: 15px; height: 15px; }
+.with-mark { display: flex; align-items: center; gap: 9px; }
 
-.now { position: absolute; pointer-events: none; }
+/* The berth chart: one pull request's day from 9 AM to 5 PM, and under it the
+   first 92 seconds of that day on their own scale. Both are drawn to scale.
+   --at and --w are percentages of whichever axis the stretch sits on, across
+   the page when there is room and down it on a phone.
+
+   The opening plays once. The day's line runs to 9:12 and waits there while the
+   92 seconds fill in, then runs on to half past four. With reduced motion the
+   finished chart shows straight away. */
+.chart {
+  --wait: 0.4s; --t: 7.6s;
+  --opened: calc(var(--wait) + 0.07 * var(--t));
+  --up: calc(var(--wait) + 0.52 * var(--t));
+  margin-top: clamp(30px, 3.4vw, 46px);
+}
+.field { position: relative; }
+.past { position: absolute; inset: 0; background: var(--water); }
+.past i, .lane i { position: absolute; }
+.now { position: absolute; pointer-events: none; z-index: 2; }
 .now span {
   position: absolute; background: var(--ink); color: var(--surface);
-  padding: 4px 11px; font-size: 15px; line-height: 20px; font-weight: 700;
+  padding: 3px 10px; font-size: 15px; line-height: 20px; font-weight: 700; white-space: nowrap;
 }
+.hours { font-size: 14px; line-height: 20px; color: var(--mid); }
+.hours li { position: absolute; white-space: nowrap; }
+.event { position: absolute; font-size: 15px; line-height: 20px; }
+.event time { font-weight: 700; margin-right: 6px; }
+.lanes { position: relative; }
+.run { background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), var(--line) calc(10% - 1px) 10%) var(--water); }
+.lane { position: relative; height: var(--lane); border-top: 1px solid var(--line); }
+.lane:first-child { border-top: 0; }
+.lane i { top: calc(var(--lane) / 2 - var(--bar) / 2); height: var(--bar); left: calc(var(--at) * 1%); width: calc(var(--w) * 1%); }
+.lane .idle { left: 0; width: calc(var(--w) * 1%); opacity: 0.6; }
+.svc { font-weight: 650; }
+.key { display: flex; flex-wrap: wrap; gap: 6px 26px; }
+.key li { display: flex; align-items: center; gap: 9px; }
+.key i { width: 24px; height: 14px; }
 
 /* The status beside the name. Only the last one stays. */
 .status { display: grid; font-weight: 700; }
-.status > span {
-  grid-area: 1 / 1; display: flex; align-items: center; gap: 8px; visibility: hidden;
-}
+.status > span { grid-area: 1 / 1; visibility: hidden; }
 .status > span:last-child { visibility: visible; }
 
-@media (min-width: 1000px) {
-  .hero-text { grid-template-columns: minmax(0, 1.28fr) minmax(0, 1fr); align-items: start; gap: 48px; }
-  .hero-text > div { padding-top: 4px; }
-  .hero-text .text { max-width: 52ch; }
-  .chart { --run: 90deg; --track: clamp(132px, 13vw, 200px); --bar: calc(var(--track) * 0.48); }
-  .day {
-    grid-template-columns:
-      minmax(0, 8fr) minmax(0, 12fr) minmax(0, 13fr) minmax(0, 19fr)
-      minmax(0, 20fr) minmax(0, 11fr) minmax(0, 9fr) minmax(0, 8fr);
+@media (min-width: 1060px) {
+  .intro { grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 48px; }
+  .intro .text { font-size: 19px; line-height: 29px; }
+  .chart { --lane: 32px; --bar: 16px; }
+  .row { display: grid; grid-template-columns: var(--names) minmax(0, 1fr); }
+  .side { padding-right: 24px; }
+  .quay { border-left: var(--quay) solid var(--ink); }
+
+  .day .side { padding-top: 34px; }
+  .hours { position: relative; height: 34px; margin-left: var(--quay); }
+  .hours li { left: calc(var(--at) * 1%); padding-left: 7px; top: 6px; }
+  .field { --bed: var(--surface); height: 146px; border-block: 1.5px solid var(--ink); }
+  .past { --bed: var(--water); }
+  /* The hours are ruled under the words, not through them. */
+  .ruled { background: repeating-linear-gradient(90deg, transparent 0 calc(12.5% - 1px), var(--line) calc(12.5% - 1px) 12.5%) 0 100% / 100% 84px no-repeat var(--bed); }
+  .past i { top: 68px; height: 54px; left: calc(var(--at) * 1%); width: max(7px, calc(var(--w) * 1%)); }
+  .past code { padding-left: 14px; font: 500 14px/54px var(--mono); }
+  .event { top: 14px; left: calc(var(--at) * 1%); padding-left: 9px; }
+  .event::before { content: ""; position: absolute; left: 0; top: 0; width: 1.5px; height: 54px; background: var(--ink); }
+  .event span { display: block; }
+  @media (max-width: 1199.98px) { .event { font-size: 14px; letter-spacing: -0.01em; } }
+  .event.before { left: auto; right: calc(100% - var(--at) * 1%); padding: 0 9px 0 0; text-align: right; }
+  .event.before::before { left: auto; right: 0; }
+  .event.before time { margin: 0; }
+  .day .now { inset: 0 6.25% 0 0; border-right: 2px solid var(--ink); }
+  .day .now span { left: calc(100% + 2px); top: -28px; transform: translateX(-50%); }
+
+  /* The sliver opens out into its own chart. */
+  .opens { height: 54px; }
+  .opens .quay { position: relative; }
+  .opens svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .zoom .side { display: grid; grid-auto-rows: var(--lane); align-items: center; align-content: start; }
+  .secs { position: relative; height: 34px; margin-left: var(--quay); font-size: 14px; line-height: 20px; color: var(--mid); }
+  .secs li { position: absolute; left: calc(var(--at) * 1%); padding-left: 7px; top: 7px; white-space: nowrap; }
+  .lanes {
+    border-block: 1.5px solid var(--ink);
+    background: var(--surface);
   }
-  .day time { display: block; height: 34px; padding-left: 8px; font-size: 15px; line-height: 22px; color: var(--mid); white-space: nowrap; }
-  .day li:last-child { padding-top: 34px; }
-  .track { height: var(--track); border-block: 1.5px solid var(--ink); border-left: 1px solid var(--line); }
-  .s1 .track { border-left: 5px solid var(--ink); }
-  .fill { align-items: center; }
-  .bar { height: var(--bar); }
-  .waiting::after, .idle { background: linear-gradient(var(--mid) 0 0) center / 100% 2px no-repeat; }
-  .waiting { flex: none; width: 100%; display: flex; align-items: center; }
-  .waiting::after { content: ""; flex: 1; height: 100%; }
-  .flag { width: 40px; height: 40px; }
-  .hash { display: block; padding-left: 16px; font: 500 15px/var(--bar) var(--mono); }
-  .gone { flex: 0 0 46%; }
-  .label { padding: 14px 14px 0 8px; }
-  .now { inset: 34px calc(100% - var(--end) * 1%) auto 0; height: var(--track); border-right: 2px solid var(--ink); }
-  .now span { left: calc(100% + 1px); bottom: 100%; }
+  .live-at { position: absolute; inset: 0 8% 0 0; border-right: 2px solid var(--ink); pointer-events: none; }
+  .live-at span { position: absolute; right: -2px; top: 100%; padding: 3px 10px; background: var(--hull); color: var(--surface); font-size: 15px; line-height: 20px; font-weight: 700; white-space: nowrap; }
+  .foot-note { padding-top: 12px; }
+  .foot-note .key { padding-bottom: 8px; }
 }
 
-/* Narrower than that, time runs down the page instead of across it. */
-@media (max-width: 999.98px) {
-  .chart { --run: 180deg; --end: 93; }
-  .s1 { --at: 0; --w: 11; }
-  .s2 { --at: 11; --w: 12; }
-  .s3 { --at: 23; --w: 11; }
-  .s4 { --at: 34; --w: 17; }
-  .s5 { --at: 51; --w: 19; }
-  .s5a { --at: 51; --w: 5; }
-  .s5b { --at: 56; --w: 3.5; }
-  .s5c { --at: 59.5; --w: 10.5; }
-  .s6 { --at: 70; --w: 12; }
-  .s7 { --at: 82; --w: 11; }
-  .plot { border-block: 1.5px solid var(--ink); }
-  .day { height: 620px; grid-template-rows: 11fr 12fr 11fr 17fr 19fr 12fr 11fr 7fr; }
-  .day li { display: grid; grid-template-columns: 76px 44px minmax(0, 1fr); min-height: 0; }
-  .day li + li > * { border-top: 1px solid var(--line); }
-  .day time { padding-top: 8px; font-size: 14px; line-height: 22px; color: var(--mid); }
-  .day li:last-child .track { grid-column: 2; }
-  .fill { flex-direction: column; align-items: center; }
-  .bar { width: 26px; }
-  .waiting::after, .idle { background: linear-gradient(var(--mid) 0 0) center / 2px 100% no-repeat; }
-  .waiting { display: flex; flex-direction: column; align-items: center; }
-  .waiting::after { content: ""; flex: 1; width: 100%; }
-  .flag { width: 26px; height: 26px; }
-  .hash { display: none; }
-  .gone { flex: 0 0 46%; }
-  .label { padding: 8px 0 0 16px; }
-  .now { inset: 0 auto calc(100% - var(--end) * 1%) 0; width: 120px; border-bottom: 2px solid var(--ink); }
-  .now span { left: 0; top: 100%; }
-}
-
-@media (min-width: 640px) and (max-width: 999.98px) {
-  .label { display: grid; grid-template-columns: 170px minmax(0, 1fr); align-items: baseline; align-content: start; }
+/* Narrower than that, the day runs down the page instead of across it. */
+@media (max-width: 1059.98px) {
+  .chart { --lane: 34px; --bar: 18px; }
+  .day .side { display: flex; flex-wrap: wrap; gap: 2px 16px; padding-bottom: 14px; }
+  .day .plot { position: relative; height: 540px; border-block: 1.5px solid var(--ink); }
+  .day .field, .hours { position: absolute; inset-block: 0; }
+  .hours { left: 0; width: 56px; }
+  .hours li { top: calc(var(--at) * 1%); padding-top: 4px; }
+  .field { left: 56px; right: 0; }
+  .field::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 48px; background: var(--surface); border-left: var(--quay) solid var(--ink); }
+  .ruled::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 48px; background: repeating-linear-gradient(180deg, transparent 0 calc(12.5% - 1px), var(--line) calc(12.5% - 1px) 12.5%); }
+  .past { left: var(--quay); right: auto; width: 43px; }
+  .past i { left: 9px; width: 25px; top: calc(var(--at) * 1%); height: max(7px, calc(var(--w) * 1%)); z-index: 1; }
+  .past .idle { background: linear-gradient(var(--mid) 0 0) center / 2px 100% no-repeat; }
+  .past code { display: none; }
+  .event { left: 48px; right: 0; top: calc(var(--at) * 1%); padding: 5px 0 0 14px; background: var(--ground); }
+  .event::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1.5px; background: var(--ink); }
+  .event time { display: block; }
+  .day .now { inset: 0 auto 6.25% -56px; border-bottom: 2px solid var(--ink); width: 104px; z-index: 3; }
+  .day .now span { left: 0; top: 100%; padding-inline: 8px; }
+  .opens { display: none; }
+  .zoom { display: grid; grid-template-columns: 80px minmax(0, 1fr); margin-top: 36px; }
+  .zoom .side { display: grid; grid-auto-rows: var(--lane); align-items: center; align-content: start; }
+  .zoom-title { grid-column: 1 / -1; padding-bottom: 6px; }
+  .quay { border-left: var(--quay) solid var(--ink); }
+  .secs { position: relative; height: 30px; margin-left: var(--quay); font-size: 14px; line-height: 20px; color: var(--mid); }
+  .secs li { position: absolute; left: calc(var(--at) * 1%); padding-left: 6px; top: 6px; white-space: nowrap; }
+  .secs li.fine { display: none; }
+  .lanes {
+    border-block: 1.5px solid var(--ink);
+    background: var(--surface);
+  }
+  .live-at { position: absolute; inset: 0 8% 0 0; border-right: 2px solid var(--ink); }
+  .live-at span { position: absolute; right: -2px; top: 100%; padding: 3px 9px; background: var(--hull); color: var(--surface); font-size: 14px; line-height: 20px; font-weight: 700; }
+  .foot-note { padding-top: 16px; }
+  .foot-note .key { padding-bottom: 12px; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .fill {
-    animation: wipe calc(var(--w) / var(--end) * var(--t)) linear
-      calc(var(--wait) + var(--at) / var(--end) * var(--t)) backwards;
-  }
-  .now { animation: sweep var(--t) linear var(--wait) backwards; }
-  .status > span {
-    animation: hold calc(var(--w) / var(--end) * var(--t)) linear
-      calc(var(--wait) + var(--at) / var(--end) * var(--t));
-  }
-  .status > .s1 { animation: hold calc(var(--wait) + var(--w) / var(--end) * var(--t)) linear; }
-  .status > span:last-child {
-    animation: until calc(var(--wait) + var(--at) / var(--end) * var(--t)) linear;
-  }
+  .day .past { animation: day-past var(--t) linear var(--wait) backwards; }
+  .day .now { animation: day-now var(--t) linear var(--wait) backwards; }
+  .lanes .run { animation: fill calc(0.45 * var(--t)) linear var(--opened) backwards; }
+  .opens svg { animation: open 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) calc(var(--opened) - 0.15s) backwards; }
+  /* Nothing is announced before the line gets to it. */
+  .event { animation: until calc(var(--up) + (var(--at) - 2.8) / 91 * 0.48 * var(--t)) linear; }
+  .event:first-child { animation-duration: var(--opened); }
+  .live-at { animation: until calc(var(--opened) + 0.414 * var(--t)) linear; }
+  .status > span { animation: hold calc(var(--for) * var(--t)) linear calc(var(--wait) + var(--from) * var(--t)); }
+  .status > span:first-child { animation: hold calc(var(--wait) + var(--for) * var(--t)) linear; }
+  .status > span:last-child { animation: until calc(var(--wait) + var(--from) * var(--t)) linear; }
   @keyframes hold { from, to { visibility: visible; } }
   @keyframes until { from, to { visibility: hidden; } }
-  @media (min-width: 1000px) {
-    @keyframes wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
-    @keyframes sweep { from { transform: translateX(-100%); } }
+  @keyframes fill { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+  @keyframes open { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
+  @media (min-width: 1060px) {
+    @keyframes day-past {
+      0% { clip-path: inset(0 100% 0 0); }
+      7%, 52% { clip-path: inset(0 97.18% 0 0); }
+      100% { clip-path: inset(0 6.25% 0 0); }
+    }
+    @keyframes day-now {
+      0% { transform: translateX(-100%); }
+      7%, 52% { transform: translateX(-97%); }
+      100% { transform: none; }
+    }
   }
-  @media (max-width: 999.98px) {
-    @keyframes wipe { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
-    @keyframes sweep { from { transform: translateY(-100%); } }
+  @media (max-width: 1059.98px) {
+    @keyframes day-past {
+      0% { clip-path: inset(0 0 100% 0); }
+      7%, 52% { clip-path: inset(0 0 96.2% 0); }
+      100% { clip-path: inset(0 0 6.25% 0); }
+    }
+    @keyframes day-now {
+      0% { transform: translateY(-100%); }
+      7%, 52% { transform: translateY(-96%); }
+      100% { transform: none; }
+    }
   }
 }
-.caption { margin-top: 20px; }
+.day .past { clip-path: inset(0 6.25% 0 0); }
+@media (max-width: 1059.98px) { .day .past { clip-path: inset(0 0 6.25% 0); } }
 
-/* The same day, read downwards: the bar turns and runs down the page. */
-.steps { padding-top: clamp(72px, 9vw, 128px); }
-.steps > .wrap > h2 { padding-bottom: clamp(28px, 3vw, 40px); }
+/* The same day, read downwards: the bar turns the corner and runs down the
+   page, still along the quay. */
+.steps { padding-top: clamp(80px, 9vw, 136px); }
 .step { display: grid; grid-template-columns: 14px minmax(0, 1fr); column-gap: 20px; }
 .rail { --run: 180deg; display: flex; flex-direction: column; align-items: center; grid-row: 1 / 3; }
 .rail > i { flex: 1 1 0; width: 100%; }
 .rail .thin { background: linear-gradient(var(--mid) 0 0) center / 2px 100% no-repeat; }
 .rail svg { flex: none; width: 100%; height: auto; }
 .when { grid-column: 2; border-top: 1px solid var(--ink); padding-top: 14px; }
-.when > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; }
-.when .name { font-size: 15px; line-height: 22px; }
-.when time { font-size: 15px; line-height: 22px; color: var(--mid); }
-.what { grid-column: 2; padding: 10px 0 clamp(48px, 6vw, 84px); }
-.part { margin-top: 40px; }
-.facts { border-bottom: 1px solid var(--line); }
-.facts li { border-top: 1px solid var(--line); padding: 11px 0; }
-.pair { display: grid; gap: 24px; }
+.when time { font-size: 26px; line-height: 32px; font-weight: 800; font-stretch: 112%; letter-spacing: -0.03em; }
+.when time small { font-size: 0.5em; font-weight: 650; font-stretch: 100%; letter-spacing: 0; margin-left: 0.2em; }
+.what { grid-column: 2; padding: 6px 0 clamp(52px, 6vw, 84px); }
+.brief .what { padding-bottom: 40px; }
+.part { margin-top: 44px; }
+.pair { display: grid; gap: 28px; }
 
 @media (min-width: 1100px) {
-  .step { grid-template-columns: 172px 26px minmax(0, 1fr); column-gap: 0; }
+  .step { grid-template-columns: var(--names) 26px minmax(0, 1fr); column-gap: 0; }
   .rail { grid-column: 2; grid-row: 1; }
   .when { grid-column: 1; grid-row: 1; padding-right: 20px; }
-  .when > div { display: block; position: sticky; top: 20px; }
-  .when time { display: block; margin-bottom: 2px; }
-  .what { grid-column: 3; border-top: 1px solid var(--ink); padding: 12px 0 84px 52px; }
-  .pair { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 64px; }
-  .part { margin-top: 56px; }
+  .when time { display: block; position: sticky; top: 20px; font-size: 44px; line-height: 46px; }
+  .when time small { font-size: 0.38em; }
+  .what { grid-column: 3; border-top: 1px solid var(--ink); padding: 18px 0 92px 44px; }
+  .brief .what { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); column-gap: 48px; padding-block: 18px 44px; }
+  .brief h2 { font-size: 27px; line-height: 32px; }
+  .brief h2 + .text { margin-top: 3px; }
+  .pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; }
+  .part { margin-top: 60px; }
 }
 
 table { width: 100%; border-collapse: collapse; text-align: left; }
@@ -291,7 +350,7 @@ thead th { border-top: 0; border-bottom: 1px solid var(--ink); font-weight: 400;
 tbody tr:first-child td { border-top: 0; }
 tbody { border-bottom: 1px solid var(--line); }
 td:first-child { font-weight: 700; }
-td:last-child, th:last-child { padding-right: 0; white-space: nowrap; }
+td:last-child, th:last-child { padding-right: 0; white-space: nowrap; text-align: right; }
 
 .panel { border: 1.5px solid var(--ink); background: var(--surface); }
 pre.panel { overflow-x: auto; padding: 16px 20px; font-size: 14px; line-height: 23px; }
@@ -300,18 +359,18 @@ pre b { font-weight: 600; }
 figcaption { padding-top: 10px; }
 .part figure, figure.part { min-width: 0; }
 
-.board { padding-block: clamp(56px, 7vw, 96px); }
-.board .btns { margin-block: 22px 40px; }
+.board { padding-block: clamp(64px, 8vw, 120px); }
+.board-head { display: grid; gap: 22px; padding-bottom: 32px; }
+@media (min-width: 1060px) {
+  .board-head { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+}
 
 .hood { border-top: 1px solid var(--ink); padding-block: clamp(48px, 6vw, 80px); }
-.hood dl { margin-block: 28px 32px; border-bottom: 1px solid var(--line); }
+.hood dl { margin-top: 28px; border-bottom: 1px solid var(--line); }
 .hood dl > div { display: grid; gap: 2px 32px; border-top: 1px solid var(--line); padding: 14px 0; }
 .hood dt { font-weight: 700; }
 @media (min-width: 760px) {
-  .hood dl > div { grid-template-columns: 172px minmax(0, 1fr); }
-}
-@media (min-width: 1100px) {
-  .hood dl > div { grid-template-columns: 250px minmax(0, 1fr); gap: 0; }
+  .hood dl > div { grid-template-columns: var(--names) minmax(0, 1fr); gap: 0; }
 }
 
 .foot { border-top: 1px solid var(--ink); }
@@ -322,14 +381,15 @@ figcaption { padding-top: 10px; }
 @media (max-width: 759.98px) {
   body { font-size: 16px; line-height: 25px; }
   .wide-only { display: none; }
-  .top nav { gap: 18px; }
   /* A whole dashboard is unreadable this small: show the part that matters. */
   .crop { overflow: hidden; height: 470px; }
   .crop img { width: 290%; max-width: none; }
 }
 @media (max-width: 379.98px) {
-  h1 { font-size: 31px; }
-  .top nav a:not(.btn) { display: none; }
+  h1 { font-size: 33px; }
+}
+@media (forced-colors: active) {
+  .past i, .lane i, .rail i, .key i { forced-color-adjust: none; }
 }
 </style>
 </head>
@@ -340,125 +400,135 @@ figcaption { padding-top: 10px; }
 <header class="top" id="top">
   <div class="wrap">
     <a class="logo" href="#top">
-      <svg viewBox="0 0 22 22" aria-hidden="true"><path fill="#eef2f0" stroke="#0b2b33" stroke-width="2" d="M1 1h20v20H1z"/><path fill="#0b2b33" d="M6.5 6.5h9v9h-9z"/></svg>
+      <svg viewBox="0 0 22 22" aria-hidden="true"><path fill="var(--surface)" stroke="var(--ink)" stroke-width="2" d="M1 1h20v20H1z"/><path fill="var(--ink)" d="M6.5 6.5h9v9h-9z"/></svg>
       Shipyard
     </a>
     <nav aria-label="Main">
-      <a class="wide-only" href="#how">How it works</a>
       <a class="wide-only" href="#review">Code review</a>
-      <a href="https://github.com/eshan06/shipyard">GitHub</a>
-      <a class="btn main" href="__DEMO_URL__">Live demo</a>
+      <a class="wide-only" href="#made">How it is made</a>
+      <a class="wide-only" href="https://github.com/eshan06/shipyard">GitHub</a>
+      <a class="btn main" href="__DEMO_URL__">Open the demo</a>
     </nav>
   </div>
 </header>
 
 <!-- Status marks, drawn exactly as the dashboard draws them (components/status.tsx). -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="queued" viewBox="0 0 14 14"><path fill="#14505b" d="M0 0h14v14H0z"/><path fill="#eef2f0" d="M4.5 4.5h5v5h-5z"/></symbol>
-  <symbol id="building" viewBox="0 0 14 14"><path fill="#f4c400" d="M0 0h14v14H0z"/><path fill="#0b2b33" d="M4 0h2v14H4zM8 0h2v14H8z"/><path fill="none" stroke="#0b2b33" stroke-width="1.5" d="M.75.75h12.5v12.5H.75z"/></symbol>
-  <symbol id="deploying" viewBox="0 0 14 14"><path fill="#f4c400" d="M0 0h7v14H0z"/><path fill="#0b2b33" d="M7 0h7v14H7z"/><path fill="none" stroke="#0b2b33" stroke-width="1.5" d="M.75.75h12.5v12.5H.75z"/></symbol>
-  <symbol id="running" viewBox="0 0 14 14"><path fill="#14505b" d="M0 0h14v14H0z"/></symbol>
-  <symbol id="stopped" viewBox="0 0 14 14"><path fill="#40595f" d="M0 0h14v14H0z"/><path stroke="#eef2f0" stroke-width="2.2" d="m0 0 14 14M14 0 0 14"/></symbol>
-  <symbol id="destroyed" viewBox="0 0 14 14"><path fill="none" stroke="#40595f" stroke-width="1.5" d="M.75.75h12.5v12.5H.75z"/></symbol>
+  <symbol id="queued" viewBox="0 0 14 14"><path fill="var(--hull)" d="M0 0h14v14H0z"/><path fill="var(--surface)" d="M4.5 4.5h5v5h-5z"/></symbol>
+  <symbol id="deploying" viewBox="0 0 14 14"><path fill="var(--signal)" d="M0 0h7v14H0z"/><path fill="var(--pitch)" d="M7 0h7v14H7z"/><path fill="none" stroke="var(--ink)" stroke-width="1.5" d="M.75.75h12.5v12.5H.75z"/></symbol>
+  <symbol id="running" viewBox="0 0 14 14"><path fill="var(--hull)" d="M0 0h14v14H0z"/></symbol>
+  <symbol id="stopped" viewBox="0 0 14 14"><path fill="var(--mid)" d="M0 0h14v14H0z"/><path stroke="var(--surface)" stroke-width="2.2" d="m0 0 14 14M14 0 0 14"/></symbol>
+  <symbol id="destroyed" viewBox="0 0 14 14"><path fill="none" stroke="var(--mid)" stroke-width="1.5" d="M.75.75h12.5v12.5H.75z"/></symbol>
 </svg>
 
 <main id="main">
 
   <div class="wrap hero">
-    <div class="hero-text">
-      <h1>Every pull request gets a real environment.</h1>
-      <div>
-        <p class="text">Shipyard starts a live, isolated copy of the whole app for each pull request, and tears it down when the pull request closes. Reviewers open a link and test the change itself instead of reading the diff.</p>
-        <div class="btns">
-          <a class="btn main" href="__DEMO_URL__">Try the live demo</a>
-          <a class="btn" href="https://github.com/eshan06/shipyard">View source</a>
-        </div>
-        <p class="small">The demo is the real dashboard on simulated data. No signup, nothing to install.</p>
+    <h1>A running copy of your app for every pull request</h1>
+    <div class="intro">
+      <p class="text">Shipyard starts it when the pull request opens, rebuilds it on every push, and removes it when the pull request closes. Reviewers follow a link and use the change before anyone merges it.</p>
+      <div class="btns">
+        <a class="btn main" href="__DEMO_URL__">Open the demo</a>
+        <a href="https://github.com/eshan06/shipyard">Read the source</a>
       </div>
     </div>
 
     <figure class="chart" aria-labelledby="chart-caption">
-      <div class="berth">
-        <span><b>412</b> feat: redesigned product detail page</span>
-        <span class="status" aria-hidden="true">
-          <span class="s1"><svg class="mark"><use href="#queued"/></svg>Queued</span>
-          <span class="s2"><svg class="mark"><use href="#building"/></svg>Building</span>
-          <span class="s3"><svg class="mark"><use href="#deploying"/></svg>Deploying</span>
-          <span class="s4"><svg class="mark"><use href="#running"/></svg>Running</span>
-          <span class="s5a"><svg class="mark"><use href="#building"/></svg>Building</span>
-          <span class="s5b"><svg class="mark"><use href="#deploying"/></svg>Deploying</span>
-          <span class="s5c"><svg class="mark"><use href="#running"/></svg>Running</span>
-          <span class="s6"><svg class="mark"><use href="#stopped"/></svg>Stopped</span>
-          <span class="s7"><svg class="mark"><use href="#destroyed"/></svg>Destroyed</span>
-        </span>
+      <div class="row day">
+        <div class="side">
+          <p><b>412</b> feat: redesigned product detail page</p>
+          <p class="status" aria-hidden="true">
+            <span class="with-mark" style="--from:0;--for:.07"><svg class="mark"><use href="#queued"/></svg>Queued</span>
+            <span class="with-mark" style="--from:.07;--for:.45"><svg class="mark"><use href="#deploying"/></svg>Deploying</span>
+            <span class="with-mark" style="--from:.52;--for:.296"><svg class="mark"><use href="#running"/></svg>Running</span>
+            <span class="with-mark" style="--from:.816;--for:.157"><svg class="mark"><use href="#stopped"/></svg>Stopped</span>
+            <span class="with-mark" style="--from:.973"><svg class="mark"><use href="#destroyed"/></svg>Destroyed</span>
+          </p>
+        </div>
+        <div class="plot">
+          <ol class="hours" role="list" aria-hidden="true">
+            <li style="--at:0">9 AM</li><li style="--at:12.5">10</li><li style="--at:25">11</li><li style="--at:37.5">12 PM</li>
+            <li style="--at:50">1</li><li style="--at:62.5">2</li><li style="--at:75">3</li><li style="--at:87.5">4</li>
+          </ol>
+          <div class="field ruled quay">
+            <div class="past ruled" aria-hidden="true">
+              <i class="live" style="--at:2.82;--w:30.51"><code>a1b2c3d</code></i>
+              <i class="live" style="--at:33.64;--w:25.11"><code>5066473</code></i>
+              <i class="idle" style="--at:58.75;--w:29.79"></i>
+              <i class="build" style="--at:2.5;--w:.32"></i>
+              <i class="build" style="--at:33.33;--w:.31"></i>
+              <i class="gone" style="--at:88.54;--w:1.2"></i>
+            </div>
+            <ol role="list">
+              <li class="event" style="--at:2.5"><time datetime="09:12">9:12 AM</time><span>Opened, running by 9:14</span></li>
+              <li class="event" style="--at:33.33"><time datetime="11:40">11:40 AM</time><span>New commit, rebuilt</span></li>
+              <li class="event" style="--at:58.75"><time datetime="13:42">1:42 PM</time><span>Idle, stopped</span></li>
+              <li class="event before" style="--at:88.54"><time datetime="16:05">4:05 PM</time><span>Merged, destroyed</span></li>
+            </ol>
+            <div class="now" aria-hidden="true"><span>Now</span></div>
+          </div>
+        </div>
       </div>
-      <div class="plot">
-        <ol class="day" role="list">
-          <li class="s1">
-            <time datetime="09:12">9:12 AM</time>
-            <div class="track"><div class="fill"><div class="bar waiting"><svg class="flag"><use href="#queued"/></svg></div></div></div>
-            <div class="label"><p class="name">Opened</p><p class="small">On GitHub.</p></div>
-          </li>
-          <li class="s2">
-            <time datetime="09:12">9:12 AM</time>
-            <div class="track"><div class="fill"><div class="bar building"></div></div></div>
-            <div class="label"><p class="name"><svg class="mark" aria-hidden="true"><use href="#building"/></svg>Building</p><p class="small">Workers build its images.</p></div>
-          </li>
-          <li class="s3">
-            <time datetime="09:13">9:13 AM</time>
-            <div class="track"><div class="fill"><div class="bar deploying"></div></div></div>
-            <div class="label"><p class="name"><svg class="mark" aria-hidden="true"><use href="#deploying"/></svg>Deploying</p><p class="small">Its services start in order.</p></div>
-          </li>
-          <li class="s4">
-            <time datetime="09:14">9:14 AM</time>
-            <div class="track"><div class="fill"><div class="bar live"><span class="hash">a1b2c3d</span></div></div></div>
-            <div class="label"><p class="name"><svg class="mark" aria-hidden="true"><use href="#running"/></svg>Running</p><p class="small">The whole app is live at its own address.</p></div>
-          </li>
-          <li class="s5">
-            <time datetime="11:40">11:40 AM</time>
-            <div class="track"><div class="fill"><div class="bar building" style="flex-grow:5"></div><div class="bar deploying" style="flex-grow:4"></div><div class="bar live" style="flex-grow:11"><span class="hash">5066473</span></div></div></div>
-            <div class="label"><p class="name">New commit</p><p class="small">A push rebuilds and redeploys it.</p></div>
-          </li>
-          <li class="s6">
-            <time datetime="13:42">1:42 PM</time>
-            <div class="track"><div class="fill"><div class="bar idle"></div></div></div>
-            <div class="label"><p class="name"><svg class="mark" aria-hidden="true"><use href="#stopped"/></svg>Stopped</p><p class="small">It went idle.</p></div>
-          </li>
-          <li class="s7">
-            <time datetime="16:05">4:05 PM</time>
-            <div class="track"><div class="fill"><div class="bar gone"></div></div></div>
-            <div class="label"><p class="name">Destroyed</p><p class="small">The PR merged.</p></div>
-          </li>
-          <li aria-hidden="true"><div class="track"></div></li>
-        </ol>
-        <div class="now" aria-hidden="true"><span>Now</span></div>
+
+      <div class="row opens" aria-hidden="true">
+        <div></div>
+        <div class="quay"><svg viewBox="0 0 100 10" preserveAspectRatio="none">
+          <path fill="var(--water)" d="M2.5 0 0 10h100L3.2 0z"/>
+          <path fill="none" stroke="var(--ink)" vector-effect="non-scaling-stroke" d="M2.5 0 0 10M3.2 0 100 10"/>
+        </svg></div>
       </div>
-      <figcaption class="small caption" id="chart-caption">One pull request on an example day. Stretches are not to scale.</figcaption>
+
+      <div class="row zoom">
+        <div class="side">
+          <span class="svc">postgres</span><span class="svc">redis</span><span class="svc">api</span><span class="svc">web</span>
+        </div>
+        <div>
+          <div class="lanes quay" aria-hidden="true">
+            <div class="run">
+              <div class="lane"><i class="idle" style="--w:4"></i><i class="building" style="--at:4;--w:6"></i><i class="deploying" style="--at:10;--w:5"></i><i class="live" style="--at:15;--w:85"></i></div>
+              <div class="lane"><i class="idle" style="--w:15"></i><i class="building" style="--at:15;--w:4"></i><i class="deploying" style="--at:19;--w:3"></i><i class="live" style="--at:22;--w:78"></i></div>
+              <div class="lane"><i class="idle" style="--w:22"></i><i class="building" style="--at:22;--w:29"></i><i class="deploying" style="--at:51;--w:7"></i><i class="live" style="--at:58;--w:42"></i></div>
+              <div class="lane"><i class="idle" style="--w:58"></i><i class="building" style="--at:58;--w:26"></i><i class="deploying" style="--at:84;--w:8"></i><i class="live" style="--at:92;--w:8"></i></div>
+            </div>
+            <div class="live-at"><span>Live at 92</span></div>
+          </div>
+          <ol class="secs" role="list" aria-hidden="true">
+            <li style="--at:0">0 seconds</li><li class="fine" style="--at:20">20</li><li style="--at:40">40</li><li class="fine" style="--at:60">60</li>
+          </ol>
+        </div>
+      </div>
+
+      <figcaption class="row foot-note small">
+        <div class="wide-only"></div>
+        <div>
+          <ul class="key" role="list">
+            <li><i class="building"></i>Pulling or building its image</li>
+            <li><i class="deploying"></i>Starting, until its health check passes</li>
+            <li><i class="live"></i>Healthy</li>
+          </ul>
+          <p id="chart-caption">One pull request on an example day, drawn to scale, with its first 92 seconds enlarged. The four services start one after another. How long that takes depends on your project.</p>
+        </div>
+      </figcaption>
     </figure>
   </div>
 
-  <section class="steps" id="how" aria-labelledby="how-title">
+  <div class="steps" id="how">
     <div class="wrap">
-      <h2 id="how-title">The same day, step by step</h2>
 
       <section class="step">
-        <div class="when"><div><time datetime="09:12">9:12 AM</time><p class="name">Opened</p></div></div>
+        <div class="when"><time datetime="09:12">9:12<small>AM</small></time></div>
         <div class="rail" aria-hidden="true"><svg viewBox="0 0 14 14"><use href="#queued"/></svg><i class="thin"></i></div>
         <div class="what">
-          <h3>A pull request opens</h3>
-          <p class="text">GitHub sends a signed webhook. Shipyard records the pull request and queues a deploy, then works out which containers the project needs and what order to start them in. Nobody has to ask for a staging slot.</p>
+          <h2>Someone opens a pull request</h2>
+          <p class="text">GitHub sends a signed webhook. Shipyard records the pull request and queues a deploy, then works out which containers the project needs and what order to start them in.</p>
           <div class="pair part" id="review">
             <div>
-              <h4>The same event starts a code review</h4>
-              <p class="text">A Python service reads the diff for security, correctness and style problems. With a GitHub App connected, it posts what it finds to the pull request.</p>
-              <ul class="facts" style="margin-top:20px">
-                <li>Runs on Claude, a local Ollama model, or offline pattern checks</li>
-                <li>Drops findings about files that aren't in the diff</li>
-                <li>Caps the size of the prompt and the number of findings, to control spend</li>
-              </ul>
+              <h3>The same event starts a code review</h3>
+              <p class="text">A Python service reads the diff for security, correctness and style problems, using Claude, a local Ollama model, or pattern checks that need neither. With a GitHub App connected, it posts what it finds to the pull request.</p>
+              <p class="text" style="margin-top:14px">It drops findings about files that aren't in the diff, and caps the size of the prompt and the number of findings, so one large pull request can't run up a bill.</p>
             </div>
             <table>
-              <caption class="small">What the offline checks find in the repo's demo diff, <code>src/payments/threeds.ts</code></caption>
+              <caption class="small">What the pattern checks find in the repo's demo diff, <code>src/payments/threeds.ts</code></caption>
               <thead><tr><th scope="col">Severity</th><th scope="col">Finding</th><th scope="col">Line</th></tr></thead>
               <tbody>
                 <tr><td>High</td><td>Possible hardcoded credential in changed code</td><td>4</td></tr>
@@ -472,42 +542,38 @@ figcaption { padding-top: 10px; }
       </section>
 
       <section class="step">
-        <div class="when"><div><time datetime="09:12">9:12 AM</time><p class="name"><svg class="mark" aria-hidden="true"><use href="#building"/></svg>Building</p></div></div>
+        <div class="when"><time datetime="09:12">9:12<small>AM</small></time></div>
         <div class="rail" aria-hidden="true"><i class="building" style="flex-grow:3"></i><i class="deploying"></i></div>
         <div class="what">
-          <h3>The build streams in</h3>
-          <div class="pair">
-            <p class="text" style="margin-top:10px">Workers build the images and start the containers. Build and runtime logs reach your browser over server-sent events as it happens, so you can watch a deploy instead of refreshing for it.</p>
-            <ul class="facts">
-              <li>Arrive late and the earlier lines are filled in</li>
-              <li>Pause the log when you need to read it</li>
-              <li>See each service's health as it comes up</li>
-              <li>Redeploy, stop or destroy from the same page</li>
-            </ul>
-          </div>
+          <h2>You can watch it build</h2>
+          <p class="text">Build and container logs reach the browser as they are written. Arrive late and the earlier lines are filled in; pause it when you need to read. Each service shows its own health as it comes up.</p>
           <figure class="part">
-            <div class="panel crop"><img src="img/preview-detail.png" alt="A preview's page in the dashboard during a redeploy: its timeline, the build and deploy progress, the log streaming in, and four services waiting to start" width="3200" height="1900" loading="lazy" /></div>
+            <div class="panel crop"><picture>
+              <source media="(prefers-color-scheme: dark)" srcset="img/preview-detail-dark.png" width="3200" height="1900" />
+              <img src="img/preview-detail.png" alt="A preview's page in the dashboard during a redeploy: its timeline, the current deployment enlarged under it, the log streaming in, and the services starting" width="3200" height="1900" loading="lazy" />
+            </picture></div>
             <figcaption class="small">A redeploy in the dashboard, part way through.</figcaption>
           </figure>
         </div>
       </section>
 
       <section class="step">
-        <div class="when"><div><time datetime="09:14">9:14 AM</time><p class="name"><svg class="mark" aria-hidden="true"><use href="#running"/></svg>Running</p></div></div>
+        <div class="when"><time datetime="09:14">9:14<small>AM</small></time></div>
         <div class="rail" aria-hidden="true"><i class="live"></i></div>
         <div class="what">
-          <h3>The whole app runs at its own address</h3>
-          <div class="pair">
-          <p class="text" style="margin-top:10px">A reverse proxy sends <code>&lt;slug&gt;.preview.you.dev</code> to the stack. The web app, API, Postgres and Redis come up together by default. A project that supplies its own Compose services gets those instead, background workers included.</p>
-          <div>
-            <h4>The code is treated as untrusted</h4>
-            <p class="text">A preview runs code from any contributor's branch. Every container has CPU, memory and process limits and a cut-down set of Linux capabilities, and every preview has a network of its own.</p>
+          <h2>Reviewers open the link</h2>
+          <p class="text">A reverse proxy sends <code>&lt;slug&gt;.preview.you.dev</code> to that pull request's own containers. By default those are the web app, API, Postgres and Redis. A project that supplies its own Compose services gets those instead, background workers included.</p>
+          <div class="part pair">
+            <div>
+              <h3>The code is treated as untrusted</h3>
+              <p class="text">A preview runs code from any contributor's branch. Every container has CPU, memory and process limits and a cut-down set of Linux capabilities, and every preview has a network of its own.</p>
+            </div>
+            <div>
+              <h3>There is a command line too</h3>
+              <p class="text">A Go binary with no third-party dependencies talks to the same API. It lists previews, tails logs and triggers redeploys, with <code>--json</code> for scripts. Each API token belongs to one team and carries explicit scopes, so CI can have its own.</p>
+            </div>
           </div>
-          </div>
-          <div class="part">
-            <h4>You can stay in the terminal</h4>
-            <p class="text">A Go binary with no third-party dependencies talks to the same API as the dashboard. It lists previews, tails logs over the same streams and triggers redeploys, with <code>--json</code> for scripts. Its API tokens belong to one team and carry explicit scopes, so CI can have its own.</p>
-            <pre class="panel" style="margin-top:22px" tabindex="0" role="region" aria-label="Example terminal session"><b>$ shipyard previews list</b>
+          <pre class="panel" style="margin-top:32px" tabindex="0" role="region" aria-label="Example terminal session"><b>$ shipyard previews list</b>
 STATUS     SLUG               PROJECT       BRANCH              SERVICES  URL
 DEPLOYING  payments-pr-236    Payments API  feat/3ds-challenge  2         -
 RUNNING    storefront-pr-412  Storefront    feat/pdp-redesign   4         https://storefront-pr-412.preview.acme.dev
@@ -516,65 +582,66 @@ RUNNING    storefront-pr-412  Storefront    feat/pdp-redesign   4         https:
 22:39:27 INFO  web: Waiting for web
 22:39:27 INFO  [web] web is healthy
 22:39:27 INFO  Preview ready at https://storefront-pr-412.preview.acme.dev</pre>
-          </div>
         </div>
       </section>
 
-      <section class="step">
-        <div class="when"><div><time datetime="11:40">11:40 AM</time><p class="name">New commit</p></div></div>
-        <div class="rail" aria-hidden="true"><i class="building" style="flex-grow:3"></i><i class="deploying" style="flex-grow:2"></i><i class="live" style="flex-grow:5"></i></div>
+      <section class="step brief">
+        <div class="when"><time datetime="11:40">11:40<small>AM</small></time></div>
+        <div class="rail" aria-hidden="true"><i class="build" style="flex:0 0 14px"></i><i class="live"></i></div>
         <div class="what">
-          <h3>A push redeploys it</h3>
-          <p class="text">Every new commit on the pull request rebuilds and redeploys the same preview.</p>
+          <h2>A push rebuilds it</h2>
+          <p class="text">Every new commit on the pull request redeploys the same preview, at the same address.</p>
         </div>
       </section>
 
-      <section class="step">
-        <div class="when"><div><time datetime="13:42">1:42 PM</time><p class="name"><svg class="mark" aria-hidden="true"><use href="#stopped"/></svg>Stopped</p></div></div>
+      <section class="step brief">
+        <div class="when"><time datetime="13:42">1:42<small>PM</small></time></div>
         <div class="rail" aria-hidden="true"><svg viewBox="0 0 14 14"><use href="#stopped"/></svg><i class="thin"></i></div>
         <div class="what">
-          <h3>It stops when it goes idle</h3>
-          <p class="text">A preview with no recent pushes or deploys stops on its own. What each preview used is priced in dollars and added up against the team's budget.</p>
+          <h2>Two idle hours, and it stops</h2>
+          <p class="text">With no push or deploy in that time a preview shuts itself down, unless someone has pinned it. You choose the time for each project. What every preview used is priced and counted against the team's budget.</p>
         </div>
       </section>
 
-      <section class="step">
-        <div class="when"><div><time datetime="16:05">4:05 PM</time><p class="name"><svg class="mark" aria-hidden="true"><use href="#destroyed"/></svg>Destroyed</p></div></div>
-        <div class="rail" aria-hidden="true"><i class="gone" style="flex:0 0 72px"></i></div>
+      <section class="step brief">
+        <div class="when"><time datetime="16:05">4:05<small>PM</small></time></div>
+        <div class="rail" aria-hidden="true"><i class="gone" style="flex:0 0 56px"></i></div>
         <div class="what">
-          <h3>The pull request closes and it is gone</h3>
-          <p class="text">Closing or merging destroys the preview. A scheduled cleanup catches any that were missed.</p>
+          <h2>The pull request merges, and it is gone</h2>
+          <p class="text">Closing or merging destroys the preview and what was stored in it. A scheduled cleanup catches any that were missed.</p>
         </div>
       </section>
     </div>
-  </section>
+  </div>
 
   <section class="board" aria-labelledby="board-title">
     <div class="wrap">
-      <h2 id="board-title">Every preview, on the same chart</h2>
-      <p class="text">This is the dashboard's home screen. In the demo you can open a preview, press Redeploy, and watch the build stream in.</p>
-      <div class="btns"><a class="btn main" href="__DEMO_URL__">Try the live demo</a></div>
+      <div class="board-head">
+        <div>
+          <h2 id="board-title">Every preview, on the same chart</h2>
+          <p class="text">This is the dashboard's home screen. The demo is the same dashboard on made-up data, running entirely in your browser: open a preview, press Redeploy and watch it go.</p>
+        </div>
+        <div class="btns"><a class="btn main" href="__DEMO_URL__">Open the demo</a></div>
+      </div>
       <picture class="panel" style="display:block">
+        <source media="(max-width: 759.98px) and (prefers-color-scheme: dark)" srcset="img/overview-phone-dark.png" width="780" height="1688" />
         <source media="(max-width: 759.98px)" srcset="img/overview-phone.png" width="780" height="1688" />
+        <source media="(prefers-color-scheme: dark)" srcset="img/overview-dark.png" width="3200" height="1900" />
         <img src="img/overview.png" alt="The dashboard's home screen: previews grouped by project as bars on a time axis, with failed builds, running previews and the times they are due to stop" width="3200" height="1900" loading="lazy" />
       </picture>
     </div>
   </section>
 
-  <section class="hood" aria-labelledby="hood-title">
+  <section class="hood" id="made" aria-labelledby="made-title">
     <div class="wrap">
-      <h2 id="hood-title">Under the hood</h2>
+      <h2 id="made-title">How it is made</h2>
       <dl>
-        <div><dt>State</dt><dd class="text">The worker moves a preview from one state to the next with a compare-and-swap against an explicit state machine, so when deploys, teardowns and retries overlap, a change based on an out-of-date status is turned away.</dd></div>
-        <div><dt>Operations</dt><dd class="text">Prometheus metrics on the API and the worker, health and readiness probes, structured logs, secrets encrypted at rest, and files for Docker Compose and Kubernetes.</dd></div>
-        <div><dt>Load</dt><dd class="text">About 615 requests a second for a minute, 99% of them answered within 100 ms, with no failures in 36,607. That was one API process on a laptop with 100 simulated users. <a href="https://github.com/eshan06/shipyard/blob/main/tools/loadtest/RESULTS.md">How it was measured</a></dd></div>
+        <div><dt>Built with</dt><dd class="text">TypeScript, Next.js and Fastify, with BullMQ workers on Redis and Prisma over PostgreSQL. The command line is Go and the code review is Python. Previews run on Docker behind Traefik.</dd></div>
+        <div><dt>Overlapping deploys</dt><dd class="text">The worker moves a preview from one state to the next with a compare-and-swap against an explicit state machine, so when deploys, teardowns and retries overlap, a change based on an out-of-date status is turned away.</dd></div>
+        <div><dt>Running it</dt><dd class="text">Prometheus metrics on the API and the worker, health and readiness probes, structured logs, secrets encrypted at rest, and files for Docker Compose and Kubernetes. <a href="https://github.com/eshan06/shipyard/blob/main/docs/DEPLOYMENT.md">How to deploy it</a></dd></div>
+        <div><dt>Under load</dt><dd class="text">About 615 requests a second for a minute, 99% of them answered within 100 ms, with no failures in 36,607. That was one API process on a laptop with 100 simulated users. <a href="https://github.com/eshan06/shipyard/blob/main/tools/loadtest/RESULTS.md">How it was measured</a></dd></div>
         <div><dt>Tests</dt><dd class="text">More than 240, across TypeScript, Go and Python.</dd></div>
-        <div><dt>Built with</dt><dd class="text">TypeScript, Next.js, Fastify, Go, Python, PostgreSQL, Redis, BullMQ, Prisma, Docker, Traefik and Kubernetes.</dd></div>
       </dl>
-      <div class="btns">
-        <a class="btn" href="https://github.com/eshan06/shipyard">Read the code</a>
-        <a class="btn" href="https://github.com/eshan06/shipyard/blob/main/docs/DEPLOYMENT.md">Read the docs</a>
-      </div>
     </div>
   </section>
 
@@ -582,7 +649,7 @@ RUNNING    storefront-pr-412  Storefront    feat/pdp-redesign   4         https:
 
 <footer class="foot">
   <div class="wrap">
-    <p>Shipyard, preview environments for full-stack teams.</p>
+    <p>Shipyard</p>
     <a href="https://github.com/eshan06/shipyard">GitHub</a>
     <a href="__DEMO_URL__">Demo</a>
     <a href="https://github.com/eshan06/shipyard/blob/main/docs/DEPLOYMENT.md">Docs</a>

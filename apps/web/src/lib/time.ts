@@ -1,4 +1,9 @@
-import { format, parseISO } from "date-fns";
+import {
+  differenceInCalendarDays,
+  format,
+  isSameYear,
+  parseISO,
+} from "date-fns";
 
 /**
  * Format an ISO date string as a short relative time, e.g. `"3 min ago"`,
@@ -36,6 +41,20 @@ export function absoluteTime(iso: string | null | undefined): string {
   } catch {
     return "—";
   }
+}
+
+/** The time of day an ISO date falls at, e.g. `"2:30 PM"`. */
+export function timeOfDay(iso: string): string {
+  return format(parseISO(iso), "h:mm a");
+}
+
+/** The day an ISO date falls on, as a heading: `"Today"`, `"Sunday, June 14"`. */
+export function dayName(iso: string, now: number = Date.now()): string {
+  const date = parseISO(iso);
+  const ago = differenceInCalendarDays(now, date);
+  if (ago === 0) return "Today";
+  if (ago === 1) return "Yesterday";
+  return format(date, isSameYear(date, now) ? "EEEE, MMMM d" : "MMMM d, yyyy");
 }
 
 /**

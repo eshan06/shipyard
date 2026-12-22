@@ -390,6 +390,7 @@ function Row({
   const changes = useChangeCount(mark);
   const pr = preview.pullRequest;
   const failed = preview.status === "FAILED";
+  const when = noteFor(berth, axis.now).short;
   return (
     <li className="border-t border-line">
       <Link
@@ -399,7 +400,7 @@ function Row({
         <span
           className={cn(
             "flex min-w-0 gap-3 px-4 py-2 group-hover:bg-water md:items-center md:px-0 md:pr-4",
-            dense && "md:py-0",
+            dense && "items-center max-md:py-1.5 md:py-0",
           )}
         >
           <span
@@ -413,8 +414,7 @@ function Row({
           <span
             className={cn(
               "grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-0.5",
-              dense &&
-                "md:flex md:flex-row-reverse md:items-center md:justify-end md:gap-2.5",
+              dense && "flex flex-row-reverse items-center justify-end gap-2.5",
             )}
           >
             <span className="truncate font-medium leading-5 decoration-1 underline-offset-2 group-hover:underline">
@@ -426,26 +426,29 @@ function Row({
                 mark={mark}
                 className={changes > 0 ? "hoist" : undefined}
               />
-              <span
-                className={cn(failed && "text-oxide", dense && "md:sr-only")}
-              >
+              <span className={cn(failed && "text-oxide", dense && "sr-only")}>
                 {label}
               </span>
               {pr ? (
                 <span
                   className={cn(
                     "min-w-0 truncate pl-1 text-mid",
-                    dense && "md:hidden",
+                    dense && "hidden",
                   )}
                 >
                   {pr.authorLogin}
                 </span>
               ) : null}
-              <span className="ml-auto shrink-0 text-mid md:hidden">
-                {noteFor(berth, axis.now).short}
-              </span>
+              {dense ? null : (
+                <span className="ml-auto shrink-0 text-mid md:hidden">
+                  {when}
+                </span>
+              )}
             </span>
           </span>
+          {dense ? (
+            <span className="shrink-0 text-sm text-mid md:hidden">{when}</span>
+          ) : null}
         </span>
         <Track berth={berth} axis={axis} className={QUAY} />
       </Link>

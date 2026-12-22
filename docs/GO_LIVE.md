@@ -65,6 +65,11 @@ returns a non-stale build status. Deployments list API now includes a `preview {
 Space Grotesk + JetBrains Mono, forced dark, new shell (sidebar/topbar/⌘K palette), shared
 primitives (`components/sy.tsx`), all 7 pages rewritten to the design wired to real data.
 Screenshot-verified against the handoff with 0 console errors.
+*(Replaced since.)* The dashboard and the landing page now share the berth-chart design: previews drawn
+as bars on a time axis, a light theme by default with a dark one behind the toggle, Archivo with Chivo
+Mono for logs, hashes and commands, and a mark for each status. Tokens are in
+`apps/web/src/app/globals.css`, the chart in `components/berth-chart.tsx`, the marks in
+`components/status.tsx`, and the landing page in `site/index.html`.
 
 **Verification harness used:** multi-agent workflows for adversarial API/mutation verification,
 the page rewrites, and the production audit; a headless-Chrome screenshot harness on the mirror.
@@ -168,7 +173,7 @@ Legend: **[P0]** blocks any real deploy · **[P1]** before real traffic · **[P2
   `COUNSEL_REVIEW_CHECKLIST.md`). **[P0] (you)** Register the DMCA designated agent (public only).
 - **[P1] (you)** Decide on `security.md` (top counsel decision; 30 dead refs) → **(agent)** can draft a
   `SECURITY.md` from verified facts. **[P1] (agent)** Reconcile `cookie-policy.md` with the
-  now-forced dark theme + onboarding-checklist storage. **[P1] (you)** Verify the legal pack's product
+  theme toggle (light by default, choice kept in `localStorage`) + onboarding-checklist storage. **[P1] (you)** Verify the legal pack's product
   claims (AES-256-GCM, isolation boundaries, telemetry, TLS, retention) against the live system.
 
 ### G. Docs refresh — (agent)

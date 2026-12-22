@@ -26,7 +26,14 @@ const DIST = path.join(SITE, "dist");
 const MEDIA = path.join(REPO_ROOT, "docs", "media");
 
 /** Screenshots referenced by index.html. */
-const IMAGES = ["overview.png", "overview-phone.png", "preview-detail.png"];
+const IMAGES = [
+  "overview.png",
+  "overview-dark.png",
+  "overview-phone.png",
+  "overview-phone-dark.png",
+  "preview-detail.png",
+  "preview-detail-dark.png",
+];
 
 /**
  * Where the "Try the demo" buttons point.

@@ -83,7 +83,7 @@ img, svg { display: block; }
 a { color: inherit; text-underline-offset: 4px; text-decoration-thickness: 1px; }
 a:hover { text-decoration-thickness: 2px; }
 code, pre { font-family: var(--mono); }
-code { font-size: 0.9em; }
+code { font-size: 0.9em; white-space: nowrap; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 ::selection { background: var(--signal); color: var(--pitch); }
 [id] { scroll-margin-top: 24px; }
@@ -353,7 +353,7 @@ td:first-child { font-weight: 700; }
 td:last-child, th:last-child { padding-right: 0; white-space: nowrap; text-align: right; }
 
 .panel { border: 1.5px solid var(--ink); background: var(--surface); }
-pre.panel { overflow-x: auto; padding: 16px 20px; font-size: 14px; line-height: 23px; }
+pre.panel { overflow-x: auto; padding: 16px 20px; font-size: 13.5px; line-height: 23px; }
 pre b { font-weight: 600; }
 .panel img { width: 100%; height: auto; }
 figcaption { padding-top: 10px; }
@@ -473,8 +473,8 @@ figcaption { padding-top: 10px; }
       <div class="row opens" aria-hidden="true">
         <div></div>
         <div class="quay"><svg viewBox="0 0 100 10" preserveAspectRatio="none">
-          <path fill="var(--water)" d="M2.5 0 0 10h100L3.2 0z"/>
-          <path fill="none" stroke="var(--ink)" vector-effect="non-scaling-stroke" d="M2.5 0 0 10M3.2 0 100 10"/>
+          <path fill="var(--water)" d="M2.5 0 0 10h92L2.82 0z"/>
+          <path fill="none" stroke="var(--ink)" vector-effect="non-scaling-stroke" d="M2.5 0 0 10M2.82 0 92 10"/>
         </svg></div>
       </div>
 

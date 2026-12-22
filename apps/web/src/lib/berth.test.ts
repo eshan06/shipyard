@@ -191,6 +191,29 @@ describe("groupBerths", () => {
     expect(groups[0]).toMatchObject({ gone: 1 });
     expect(groups[0]!.berths).toHaveLength(1);
   });
+
+  it("lists previews that stopped before the range instead of drawing them", () => {
+    const slept = preview({
+      id: "p3",
+      status: "STOPPED",
+      lastActivityAt: ago(60 * HOUR),
+      updatedAt: ago(HOUR),
+    });
+    const [group] = groupBerths([preview(), slept], [], NOW, NOW - 48 * HOUR);
+    expect(group!.berths.map((b) => b.preview.id)).toEqual(["p1"]);
+    expect(group!.asleep.map((p) => p.id)).toEqual(["p3"]);
+  });
+
+  it("draws a stopped preview while the range still reaches it", () => {
+    const slept = preview({
+      status: "STOPPED",
+      lastActivityAt: ago(20 * HOUR),
+      updatedAt: ago(HOUR),
+    });
+    const [group] = groupBerths([slept], [], NOW, NOW - 48 * HOUR);
+    expect(group!.berths).toHaveLength(1);
+    expect(group!.asleep).toHaveLength(0);
+  });
 });
 
 describe("the time axis", () => {

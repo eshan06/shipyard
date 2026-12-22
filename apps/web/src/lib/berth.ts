@@ -265,19 +265,21 @@ export function departureFor(preview: Preview): Departure | null {
   return options.sort((a, b) => a.at - b.at)[0] ?? null;
 }
 
-/** A project's rows, plus how many of its previews are not on the chart. */
+/** A project's rows, plus its previews that don't get a row of their own. */
 export interface BerthGroup {
   projectId: string;
   projectName: string;
   berths: Berth[];
+  /** Stopped before the visible range, so their rows would be blank. */
+  asleep: Preview[];
   /** Previews destroyed before the visible range. */
   gone: number;
 }
 
 /**
  * Group previews by project, newest first. Order depends only on creation
- * time, so rows never jump when a status changes. Previews destroyed before
- * `from` are counted instead of drawn.
+ * time, so rows never jump when a status changes. Previews that stopped before
+ * `from` are listed instead of drawn, and ones destroyed before it are counted.
  */
 export function groupBerths(
   previews: readonly Preview[],
@@ -295,13 +297,19 @@ export function groupBerths(
       projectId: id,
       projectName: name,
       berths: [],
+      asleep: [],
       gone: 0,
     };
     groups.set(id, group);
     if (preview.destroyedAt && ms(preview.destroyedAt) < from) {
       group.gone += 1;
+      continue;
+    }
+    const berth = berthFor(preview, deployments, now);
+    if (berth.stoppedAt !== null && berth.stoppedAt < from) {
+      group.asleep.push(preview);
     } else {
-      group.berths.push(berthFor(preview, deployments, now));
+      group.berths.push(berth);
     }
   }
   return [...groups.values()];

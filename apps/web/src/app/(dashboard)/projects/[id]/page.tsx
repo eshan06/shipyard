@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import * as React from "react";
 
-import { BerthChart, BerthKey, RangeSwitch } from "@/components/berth-chart";
+import { BerthChart, RangeSwitch } from "@/components/berth-chart";
 import { Fact, Facts } from "@/components/facts";
 import { PageHeader, SectionHeader } from "@/components/page-header";
 import { EmptyState, ErrorState, LoadingRows } from "@/components/states";
@@ -61,7 +61,6 @@ function PreviewsTab({ project }: { project: Project }): React.JSX.Element {
             range={rangeFor(range)}
             showProjects={false}
           />
-          <BerthKey />
         </>
       )}
 

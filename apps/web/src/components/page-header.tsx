@@ -1,6 +1,8 @@
 import Link from "next/link";
 import * as React from "react";
 
+import { cn } from "@/lib/utils";
+
 /** Props for {@link PageHeader}. */
 export interface PageHeaderProps {
   /** The page title. */
@@ -11,6 +13,8 @@ export interface PageHeaderProps {
   parent?: { href: string; label: string };
   /** Controls aligned to the right (buttons, filters). */
   actions?: React.ReactNode;
+  /** Set a very long title smaller, so it doesn't push the page away. */
+  long?: boolean;
 }
 
 /**
@@ -22,6 +26,7 @@ export function PageHeader({
   summary,
   parent,
   actions,
+  long = false,
 }: PageHeaderProps): React.JSX.Element {
   return (
     <div className="mb-6">
@@ -35,7 +40,12 @@ export function PageHeader({
       ) : null}
       <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
         <div className="min-w-0 max-w-full flex-1 basis-80">
-          <h1 className="text-balance break-words text-xl font-bold tracking-tight [font-stretch:108%]">
+          <h1
+            className={cn(
+              "text-balance break-words font-bold tracking-tight [font-stretch:108%]",
+              long ? "text-lg" : "text-xl",
+            )}
+          >
             {title}
           </h1>
           {summary ? <div className="mt-1.5 text-mid">{summary}</div> : null}

@@ -15,6 +15,62 @@
   }
 }
 
+/* Many previews at once: one line each. */
+.dense {
+  --bar: 18px;
+}
+
+/* A preview's own row, at the top of its page. */
+.tall {
+  --bar: 30px;
+  --track: 56px;
+}
+
+@media (min-width: 768px) {
+  .dense {
+    --bar: 18px;
+    --track: 36px;
+  }
+
+  .tall {
+    --bar: 38px;
+    --track: 84px;
+  }
+}
+
+/* One deployment, enlarged. Its axis is seconds and its rows are services. */
+.run {
+  --bar: 18px;
+  --track: 28px;
+}
+
+@media (min-width: 768px) {
+  .run {
+    --track: 52px;
+    --bar: 22px;
+  }
+}
+
+.run .lane {
+  height: auto;
+  min-height: var(--track);
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 calc(var(--step) - 1px),
+      rgb(var(--line)) calc(var(--step) - 1px) var(--step)
+    ),
+    linear-gradient(
+      90deg,
+      rgb(var(--water)) var(--end),
+      rgb(var(--surface)) var(--end)
+    );
+}
+
+.run .bar {
+  top: calc(50% - var(--bar) / 2);
+}
+
 /* Water up to now, open ground after it, ruled by the time axis. */
 .track {
   position: relative;
@@ -105,8 +161,7 @@
 /* Tints sit on the water colour, so the time rules don't show through them. */
 .earlier {
   background:
-    linear-gradient(rgb(var(--hull) / 0.48) 0 100%),
-    rgb(var(--water));
+    linear-gradient(rgb(var(--hull) / 0.48) 0 100%), rgb(var(--water));
 }
 
 .failed {
@@ -167,6 +222,26 @@
   white-space: nowrap;
 }
 
+/* Why it failed, written on the bar where there is room. */
+.reason {
+  position: absolute;
+  inset-block: 0;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.reason span {
+  overflow: hidden;
+  background: rgb(var(--water));
+  padding: 0 5px;
+  text-overflow: ellipsis;
+}
+
 .note {
   position: absolute;
   top: 0;
@@ -179,4 +254,8 @@
   margin-left: -3px;
   background: rgb(var(--surface));
   padding: 2px 3px;
+}
+
+.dense .note span {
+  padding-block: 0;
 }

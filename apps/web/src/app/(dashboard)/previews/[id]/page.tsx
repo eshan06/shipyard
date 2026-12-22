@@ -168,7 +168,11 @@ function PreviewActions({
       <ConfirmDialog
         open={confirm === "destroy"}
         onOpenChange={(o) => setConfirm(o ? "destroy" : null)}
-        title="Destroy this preview?"
+        title={
+          preview.pullRequest
+            ? `Destroy the preview of ${preview.pullRequest.number}?`
+            : "Destroy this preview?"
+        }
         description="This removes the environment and everything stored in it. It can't be undone."
         confirmLabel="Destroy preview"
         destructive
@@ -470,7 +474,7 @@ export default function PreviewDetailPage(): React.JSX.Element {
             Reviewers
             {preview.reviewerCount > 0 ? ` (${preview.reviewerCount})` : ""}
           </TabsTrigger>
-          <TabsTrigger value="env">Environment variables</TabsTrigger>
+          <TabsTrigger value="env">Environment</TabsTrigger>
           <TabsTrigger value="cost">Cost</TabsTrigger>
         </TabsList>
 
@@ -540,8 +544,8 @@ export default function PreviewDetailPage(): React.JSX.Element {
               <tbody>
                 {(env.data?.data ?? []).map((v) => (
                   <Tr key={v.id}>
-                    <Td className="font-mono text-sm">{v.key}</Td>
-                    <Td className="font-mono text-sm [overflow-wrap:anywhere]">
+                    <Td>{v.key}</Td>
+                    <Td className="[overflow-wrap:anywhere]">
                       {v.isSecret ? (
                         <span className="font-sans text-mid">Hidden</span>
                       ) : (

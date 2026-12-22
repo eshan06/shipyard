@@ -195,7 +195,10 @@ function DailySpend({ summary }: { summary: CostSummary }): React.JSX.Element {
               key={d.date}
               className="min-w-0 flex-1 whitespace-nowrap px-px sm:px-0.5"
             >
-              {i % 7 === 0 ? utcDay(d.at) : ""}
+              {/* A label needs about four bars of room, so none sits at the end. */}
+              {i % 7 === 0 && (i === 0 || i < days.length - 3)
+                ? utcDay(d.at)
+                : ""}
             </span>
           ))}
         </div>

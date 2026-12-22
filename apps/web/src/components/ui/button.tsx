@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
  * `quiet` is a text button.
  */
 const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap border text-base font-semibold transition-colors disabled:pointer-events-none disabled:opacity-45 coarse:min-h-11 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap border text-base font-semibold disabled:pointer-events-none disabled:opacity-45 coarse:min-h-11 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {

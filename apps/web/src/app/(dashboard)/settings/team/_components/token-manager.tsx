@@ -157,7 +157,6 @@ function CreateTokenDialog({
                   id="token-value"
                   readOnly
                   value={rawToken}
-                  className="font-mono"
                   onFocus={(e) => e.currentTarget.select()}
                 />
                 <CopyButton
@@ -269,7 +268,7 @@ export function TokenManager({
             {items.map((token) => (
               <Tr key={token.id}>
                 <Td className="font-medium">{token.name}</Td>
-                <Td className="font-mono text-sm max-md:hidden">
+                <Td className="max-md:hidden">
                   {token.prefix}
                 </Td>
                 <Td>

@@ -88,7 +88,7 @@ export default function TeamSettingsPage(): React.JSX.Element {
                     <CopyButton
                       value={team.id}
                       what="team ID"
-                      className="-my-2"
+                      className="-my-2 coarse:-my-3"
                     />
                   </span>
                 </Fact>

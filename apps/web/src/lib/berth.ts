@@ -425,7 +425,9 @@ export function noteFor(berth: Berth, now: number): Note {
     }
     case "RUNNING":
     case "DEGRADED": {
-      if (!departure) return same("Pinned, no auto-stop");
+      if (!departure) {
+        return { full: "Pinned, no auto-stop", short: "Pinned" };
+      }
       const verb = departure.kind === "stop" ? "Stops" : "Teardown";
       // The cleanup job runs on an interval, so it can be a little late.
       return same(

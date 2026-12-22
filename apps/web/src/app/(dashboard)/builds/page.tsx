@@ -192,7 +192,7 @@ export default function BuildsPage(): React.JSX.Element {
               onChange={(e) => setQuery(e.target.value)}
               className="w-56"
             />
-            <label className="flex h-9 items-center gap-2.5 pl-3 coarse:h-11">
+            <label className="flex h-9 items-center gap-2.5 sm:pl-3 coarse:h-11">
               <Switch checked={showAll} onCheckedChange={setShowAll} />
               Show all builds
             </label>

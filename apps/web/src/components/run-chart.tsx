@@ -57,6 +57,12 @@ const LIVE_STATUS: Record<StretchKind, { mark: Mark; label: string }> = {
   failed: { mark: "failed", label: "Failed" },
 };
 
+/** A service whose turn hadn't come when the deployment ended. */
+const NEVER_STARTED: { mark: Mark; label: string } = {
+  mark: "destroyed",
+  label: "Never started",
+};
+
 /** What the marker at the end of the bars says. */
 function endLabel(deployment: Deployment, span: Span): string {
   const time = elapsed(span.end - span.start);
@@ -74,6 +80,9 @@ function endLabel(deployment: Deployment, span: Span): string {
   }
 }
 
+/** Rows to hold open while the services are still unknown. */
+const HELD_ROWS = 4;
+
 /** Props for {@link RunChart}. */
 export interface RunChartProps {
   deployment: Deployment;
@@ -83,6 +92,8 @@ export interface RunChartProps {
   services: readonly Service[];
   /** Show how each service is doing now, on the page of its preview. */
   current?: boolean;
+  /** Whether the log is still being fetched. */
+  reading?: boolean;
   now: number;
   /** Show a service's first line in the log. */
   onFind?: (seq: number) => void;
@@ -98,6 +109,7 @@ export function RunChart({
   logs,
   services,
   current = false,
+  reading = false,
   now,
   onFind,
 }: RunChartProps): React.JSX.Element {
@@ -125,10 +137,13 @@ export function RunChart({
       .filter((l) => !services.some((s) => s.name === l.service))
       .map((l) => ({ name: l.service, lane: l })),
   ];
+  // A destroyed preview has no services left to list, only its log. Hold a few
+  // rows open for them, so the page doesn't jump when the log arrives.
+  const holding = reading && rows.length === 0 ? HELD_ROWS : 0;
   // A log can be missing, or name no services. Then all there is to draw is
   // when the deployment started and ended.
   if (
-    rows.length === 0 ||
+    (rows.length === 0 && !holding) ||
     (lanes.length === 0 && logs.length > 0 && !span.active)
   ) {
     rows.unshift({
@@ -158,6 +173,16 @@ export function RunChart({
         className="border-y border-ink"
         aria-label={`Services, ${endLabel(deployment, span).toLowerCase()}`}
       >
+        {Array.from({ length: holding }, (_, i) => (
+          <ServiceRow
+            key={i}
+            name={i === 0 ? "Reading the log" : "\u00a0"}
+            stretches={[]}
+            stays={false}
+            percent={percent}
+            span={span}
+          />
+        ))}
         {rows.map(({ name, service, lane, stretches }) => (
           <ServiceRow
             key={name}
@@ -236,11 +261,15 @@ function ServiceRow({
   onFind?: (seq: number) => void;
 }): React.JSX.Element {
   const doing = lane?.stretches[lane.stretches.length - 1]?.kind;
-  const meta = !service
-    ? null
-    : span.active
-      ? LIVE_STATUS[doing ?? "waiting"]
-      : statusMeta(service.status, "service");
+  let meta: { mark: Mark; label: string } | null = null;
+  if (service && span.active) {
+    meta = LIVE_STATUS[doing ?? "waiting"];
+  } else if (service?.status === "PENDING") {
+    // Just after a deployment succeeds, the status is a moment behind the log.
+    meta = stays ? LIVE_STATUS[doing ?? "waiting"] : NEVER_STARTED;
+  } else if (service) {
+    meta = statusMeta(service.status, "service");
+  }
   const changes = useChangeCount(meta?.mark ?? "");
   const detail = service
     ? [

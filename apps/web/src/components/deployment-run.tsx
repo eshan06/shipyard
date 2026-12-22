@@ -59,6 +59,7 @@ export function DeploymentRun({
         logs={logs}
         services={services}
         current={current}
+        reading={logs.length === 0 && state === "connecting"}
         now={now}
         onFind={(seq) => {
           setClearedTo(-1);

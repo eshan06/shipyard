@@ -17,7 +17,8 @@
 
 /* Many previews at once: one line each. */
 .dense {
-  --bar: 18px;
+  --bar: 14px;
+  --track: 26px;
 }
 
 /* A preview's own row, at the top of its page. */

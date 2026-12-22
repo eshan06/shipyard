@@ -210,7 +210,11 @@ export const LogViewer = React.forwardRef<LogViewerHandle, LogViewerProps>(
           className={cn(
             "scroll-quiet relative overflow-y-auto py-2 font-mono text-sm leading-5 -outline-offset-2",
             // While lines are arriving the box keeps still; afterwards it fits.
-            active ? "h-[26rem] max-h-[60dvh]" : "max-h-[32rem] min-h-48",
+            active
+              ? "h-[26rem] max-h-[60dvh]"
+              : logs.length === 0 && state === "connecting"
+                ? "h-[32rem]"
+                : "max-h-[32rem] min-h-48",
           )}
         >
           {logs.length === 0 ? (

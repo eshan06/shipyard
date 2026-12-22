@@ -534,9 +534,9 @@ export function BerthKey(): React.JSX.Element {
       <KeyBar className={styles.live}>Running</KeyBar>
       <KeyBar className={styles.earlier}>Earlier version</KeyBar>
       <KeyBar className={styles.failed}>Failed</KeyBar>
-      <KeyBar className={styles.idle}>Stopped or not deployed</KeyBar>
+      <KeyBar className={styles.idle}>Not running</KeyBar>
       <KeyBar className="border border-hull bg-surface">
-        Time left before auto-stop
+        Until auto-stop
       </KeyBar>
     </ul>
   );

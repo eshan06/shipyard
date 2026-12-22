@@ -153,8 +153,8 @@ export default function ProjectDetailPage(): React.JSX.Element {
       <Tabs defaultValue="previews">
         <TabsList>
           <TabsTrigger value="previews">Previews</TabsTrigger>
-          <TabsTrigger value="env">Environment variables</TabsTrigger>
-          <TabsTrigger value="seeds">Seed templates</TabsTrigger>
+          <TabsTrigger value="env">Environment</TabsTrigger>
+          <TabsTrigger value="seeds">Seeds</TabsTrigger>
           <TabsTrigger value="settings">Settings</TabsTrigger>
         </TabsList>
         <TabsContent value="previews">

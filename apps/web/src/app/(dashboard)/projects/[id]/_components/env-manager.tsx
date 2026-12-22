@@ -156,7 +156,6 @@ function EnvVarDialog({
               spellCheck={false}
               aria-invalid={keyError ? true : undefined}
               aria-describedby="env-key-note"
-              className="font-mono"
             />
           </Field>
           <Field
@@ -177,7 +176,6 @@ function EnvVarDialog({
                 autoComplete="off"
                 spellCheck={false}
                 aria-describedby={existing ? "env-value-note" : undefined}
-                className="font-mono"
               />
               {isSecret ? (
                 <Button
@@ -307,10 +305,10 @@ export function EnvManager({
           <tbody>
             {items.map((v) => (
               <Tr key={v.id}>
-                <Td className="font-mono text-sm [overflow-wrap:anywhere]">
+                <Td className="[overflow-wrap:anywhere]">
                   {v.key}
                 </Td>
-                <Td className="max-w-80 truncate font-mono text-sm max-sm:hidden">
+                <Td className="max-w-80 truncate max-sm:hidden">
                   {v.isSecret ? (
                     <span className="font-sans text-mid">Secret, hidden</span>
                   ) : v.value ? (

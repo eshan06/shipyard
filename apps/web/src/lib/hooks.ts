@@ -10,7 +10,12 @@
  * @module
  */
 
-import useSWR, { type SWRConfiguration, type SWRResponse } from "swr";
+import * as React from "react";
+import useSWR, {
+  type Key,
+  type SWRConfiguration,
+  type SWRResponse,
+} from "swr";
 
 import { api, ApiError } from "./api";
 import { isInFlight } from "./berth";
@@ -46,6 +51,29 @@ const baseConfig: SWRConfiguration = {
   shouldRetryOnError: (err: unknown) =>
     !(err instanceof ApiError && err.isUnauthorized),
 };
+
+/**
+ * `useSWR` with a refresh interval that depends on what was loaded. SWR's own
+ * function form is read once before any data arrives, so a stable function
+ * would stay at its resting interval, and an inline one restarts the timer on
+ * every render. Handing SWR a plain number avoids both.
+ */
+function usePolledSWR<T>(
+  key: Key,
+  fetcher: () => Promise<T>,
+  intervalFor: (data: T | undefined) => number,
+): SWRResponse<T, ApiError> {
+  const [refreshInterval, setRefreshInterval] = React.useState(() =>
+    intervalFor(undefined),
+  );
+  const response = useSWR<T, ApiError>(key, fetcher, {
+    ...baseConfig,
+    refreshInterval,
+  });
+  const wanted = intervalFor(response.data);
+  if (wanted !== refreshInterval) setRefreshInterval(wanted);
+  return response;
+}
 
 /** How often lists refetch while something in them is changing, and at rest. */
 const LIST_POLL_BUSY_MS = 3_000;
@@ -84,7 +112,7 @@ export function useMe(): SWRResponse<MeResponse, ApiError> {
 export function usePreviews(
   filters: PreviewFilters = {},
 ): SWRResponse<ListResponse<Preview>, ApiError> {
-  return useSWR<ListResponse<Preview>, ApiError>(
+  return usePolledSWR<ListResponse<Preview>>(
     ["previews", filters.projectId ?? "", filters.status ?? "", filters.limit],
     () =>
       api.listPreviews({
@@ -92,7 +120,7 @@ export function usePreviews(
         status: filters.status,
         limit: filters.limit,
       }),
-    { ...baseConfig, refreshInterval: listPollInterval },
+    listPollInterval,
   );
 }
 
@@ -100,14 +128,10 @@ export function usePreviews(
 export function usePreview(
   id: string | null,
 ): SWRResponse<PreviewDetail, ApiError> {
-  return useSWR<PreviewDetail, ApiError>(
+  return usePolledSWR<PreviewDetail>(
     id ? ["preview", id] : null,
     () => api.getPreview(id as string),
-    {
-      ...baseConfig,
-      refreshInterval: (data) =>
-        data?.statusDisplay.isActive ? 5000 : 0,
-    },
+    (data) => (data?.statusDisplay.isActive ? 5000 : 0),
   );
 }
 
@@ -170,10 +194,10 @@ export function usePreviewDeployments(
 export function useDeployments(
   filters: { status?: DeploymentStatus; previewId?: string; limit?: number } = {},
 ): SWRResponse<ListResponse<Deployment>, ApiError> {
-  return useSWR<ListResponse<Deployment>, ApiError>(
+  return usePolledSWR<ListResponse<Deployment>>(
     ["deployments", filters.status ?? "", filters.previewId ?? "", filters.limit],
     () => api.listDeployments(filters),
-    { ...baseConfig, refreshInterval: listPollInterval },
+    listPollInterval,
   );
 }
 
@@ -181,18 +205,10 @@ export function useDeployments(
 export function useDeployment(
   id: string | null,
 ): SWRResponse<Deployment, ApiError> {
-  return useSWR<Deployment, ApiError>(
+  return usePolledSWR<Deployment>(
     id ? ["deployment", id] : null,
     () => api.getDeployment(id as string),
-    {
-      ...baseConfig,
-      refreshInterval: (data) => {
-        const active =
-          data &&
-          ["QUEUED", "BUILDING", "DEPLOYING"].includes(data.status);
-        return active ? 4000 : 0;
-      },
-    },
+    (data) => (data && isInFlight(data.status) ? 4000 : 0),
   );
 }
 

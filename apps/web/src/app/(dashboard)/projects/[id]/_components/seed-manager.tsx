@@ -166,7 +166,6 @@ function SeedDialog({
               spellCheck={false}
               rows={kind === "SQL" ? 6 : 2}
               aria-describedby="seed-source-note"
-              className="font-mono"
             />
           </Field>
           <div className="flex items-start justify-between gap-6 border-t border-line pt-4">
@@ -299,7 +298,7 @@ export function SeedManager({
                   ) : null}
                 </Td>
                 <Td className="max-sm:hidden">{SEED_KIND_LABEL[s.kind]}</Td>
-                <Td className="max-w-80 truncate font-mono text-sm max-md:hidden">
+                <Td className="max-w-80 truncate max-md:hidden">
                   {s.source}
                 </Td>
                 <Td className="w-px whitespace-nowrap text-right">

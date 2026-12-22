@@ -94,7 +94,8 @@ export interface LogViewerProps {
 /**
  * A live log panel for a deployment. Streams over SSE (backfill + live tail),
  * marks errors, and follows the newest line until the reader scrolls up, when
- * it offers a way back down. The reader can pause the stream or clear it.
+ * it offers a way back down. While it is live, the reader can pause the
+ * stream or clear it.
  */
 export function LogViewer({
   deploymentId,
@@ -143,18 +144,21 @@ export function LogViewer({
             </span>
           ) : null}
         </p>
-        <div className="flex">
-          <Button
-            variant="quiet"
-            size="sm"
-            onClick={() => setPaused((p) => !p)}
-          >
-            {paused ? "Resume" : "Pause"}
-          </Button>
-          <Button variant="quiet" size="sm" onClick={clear}>
-            Clear
-          </Button>
-        </div>
+        {/* A finished log has nothing left to pause, and is there to be read. */}
+        {active || paused ? (
+          <div className="flex">
+            <Button
+              variant="quiet"
+              size="sm"
+              onClick={() => setPaused((p) => !p)}
+            >
+              {paused ? "Resume" : "Pause"}
+            </Button>
+            <Button variant="quiet" size="sm" onClick={clear}>
+              Clear
+            </Button>
+          </div>
+        ) : null}
       </div>
       <div
         ref={scrollRef}

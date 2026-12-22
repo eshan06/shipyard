@@ -54,7 +54,7 @@ const MARKS: ReadonlyArray<{ mark: Mark; name: string; meaning: string }> = [
   {
     mark: "stopped",
     name: "Stopped",
-    meaning: "Nobody used it for a while. Redeploy to bring it back.",
+    meaning: "Shut down when idle, or by hand. Redeploy to bring it back.",
   },
 ];
 

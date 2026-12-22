@@ -33,7 +33,7 @@ export function DemoNotice(): React.JSX.Element | null {
   if (!IS_DEMO) return null;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-6 bg-ink px-4 py-1.5 text-sm text-surface md:px-8 print:hidden">
+    <div className="flex flex-wrap items-center justify-between gap-x-6 bg-ink px-4 py-1.5 text-sm text-surface dark:bg-surface dark:text-ink md:px-8 print:hidden">
       <span>Interactive demo with simulated data</span>
       <a
         href={REPO_URL}

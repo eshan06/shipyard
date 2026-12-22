@@ -102,17 +102,22 @@
   );
 }
 
+/* Tints sit on the water colour, so the time rules don't show through them. */
 .earlier {
-  background: rgb(var(--hull) / 0.48);
+  background:
+    linear-gradient(rgb(var(--hull) / 0.48) 0 100%),
+    rgb(var(--water));
 }
 
 .failed {
   border: 1.5px solid rgb(var(--oxide));
-  background: repeating-linear-gradient(
-    135deg,
-    transparent 0 7px,
-    rgb(var(--oxide) / 0.45) 7px 8.5px
-  );
+  background:
+    repeating-linear-gradient(
+      135deg,
+      transparent 0 7px,
+      rgb(var(--oxide) / 0.45) 7px 8.5px
+    ),
+    rgb(var(--water));
 }
 
 .closing {
@@ -167,4 +172,11 @@
   top: 0;
   line-height: var(--track);
   white-space: nowrap;
+}
+
+/* Clears the time rules behind the words. */
+.note span {
+  margin-left: -3px;
+  background: rgb(var(--surface));
+  padding: 2px 3px;
 }

@@ -69,6 +69,10 @@ export default function OverviewPage(): React.JSX.Element {
   const ready =
     previews.data !== undefined &&
     (deployments.data !== undefined || deployments.error !== undefined);
+  // Without a chart, now or on its way, there is no range to set.
+  const noChart = previews.data
+    ? all.length === 0
+    : previews.error !== undefined;
 
   return (
     <>
@@ -89,7 +93,9 @@ export default function OverviewPage(): React.JSX.Element {
             </>
           ) : null
         }
-        actions={<RangeSwitch value={range} onChange={setRange} />}
+        actions={
+          noChart ? null : <RangeSwitch value={range} onChange={setRange} />
+        }
       />
 
       {previews.error && !previews.data ? (

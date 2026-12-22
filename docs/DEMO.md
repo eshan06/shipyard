@@ -41,7 +41,7 @@ two seams and changes nothing else:
 | `apps/web/src/demo/data.ts` | The seeded dataset — projects, PRs, previews, deployments, services, costs, tokens. All timestamps are relative to page load, so the demo never looks stale. |
 | `apps/web/src/demo/store.ts` | Mutable state + the deploy simulation. Applies the same status transitions and `previewStatusDisplay()` helper the real API uses. |
 | `apps/web/src/demo/backend.ts` | Routes `/api/v1/*` to the store and provides a drop-in `EventSource` that replays log/status events. |
-| `apps/web/src/components/demo-mode.tsx` | Installs the backend at module scope (before React renders) and renders the demo badge. |
+| `apps/web/src/components/demo-mode.tsx` | Installs the backend at module scope (before React renders) and renders the demo notice. |
 
 Because every page, SWR cache, mutation, and optimistic update is the
 unmodified production code path, the demo exercises the real UI — a bug in the
@@ -110,5 +110,5 @@ on your landing page:
         title="Shipyard interactive demo"></iframe>
 ```
 
-A direct link is usually better on mobile, where the dashboard's sidebar layout
-wants the full viewport.
+A direct link is usually better on mobile, where the dashboard's timeline wants
+the full viewport.

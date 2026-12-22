@@ -42,8 +42,9 @@ subdomain.
 
 ## Editing
 
-Everything is in `index.html`: tokens at the top of the `<style>` block are
-copied from the dashboard's design system (`apps/web/src/app/shipyard.css`), so
-the page and the product stay visually consistent. The performance figures in
-the metrics band come from [`tools/loadtest/RESULTS.md`](../tools/loadtest/RESULTS.md)
-— update both together.
+Everything is in `index.html`. The tokens at the top of the `<style>` block come
+from the dashboard's previous design; its current ones are in
+`apps/web/src/app/globals.css`, and this page hasn't been moved to them yet. The
+performance figures in the metrics band come from
+[`tools/loadtest/RESULTS.md`](../tools/loadtest/RESULTS.md) — update both
+together.

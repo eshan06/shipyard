@@ -1,8 +1,7 @@
 # Shipyard marketing site
 
 The landing page that fronts the [interactive demo](../docs/DEMO.md). A single
-static HTML file — no framework, no runtime dependencies, no JavaScript
-required to render it.
+static HTML file: no framework, no runtime dependencies, no JavaScript.
 
 ```bash
 DEMO_URL=https://your-demo.vercel.app node build.mjs   # → site/dist/
@@ -10,9 +9,14 @@ npx serve dist                                          # preview locally
 ```
 
 `build.mjs` copies `index.html` into `dist/`, substitutes `__DEMO_URL__` with
-`$DEMO_URL`, and copies the screenshots from `docs/media/` into `dist/img/`.
-The screenshots are not duplicated in this folder on purpose: the README uses
-the same files, and a second copy would drift.
+`$DEMO_URL`, copies the fonts from `fonts/` into `dist/fonts/`, and copies the
+screenshots from `docs/media/` into `dist/img/`. The screenshots are not
+duplicated in this folder on purpose: the README uses the same files, and a
+second copy would drift.
+
+Link previews need an absolute image address. The build takes the site's own
+address from `SITE_URL`, or from the production domain Vercel provides, and
+leaves the path relative when it has neither.
 
 ## Deploying (Vercel)
 
@@ -42,9 +46,20 @@ subdomain.
 
 ## Editing
 
-Everything is in `index.html`. The tokens at the top of the `<style>` block come
-from the dashboard's previous design; its current ones are in
-`apps/web/src/app/globals.css`, and this page hasn't been moved to them yet. The
-performance figures in the metrics band come from
-[`tools/loadtest/RESULTS.md`](../tools/loadtest/RESULTS.md) — update both
-together.
+Everything is in `index.html`. The colors are the dashboard's light theme and
+the status marks are its marks, so change them together with
+`apps/web/src/app/globals.css` and `apps/web/src/components/status.tsx`.
+
+The chart in the first screen is an ordered list drawn with CSS. Each stretch
+has a start (`--at`) and a length (`--w`) out of 100, set once for the wide
+layout and once for the narrow one, and the column and row sizes of `.day` must
+match them. The sweep plays once; with reduced motion the finished chart shows
+straight away.
+
+The fonts are the Latin files `next/font` builds for the dashboard, Archivo and
+Chivo Mono. Their license is in [`fonts/OFL.txt`](fonts/OFL.txt).
+
+The load figures come from
+[`tools/loadtest/RESULTS.md`](../tools/loadtest/RESULTS.md), and the review
+findings are what the offline provider reports on
+`services/reviewbot/fixtures/demo-pr.diff`. Update them together.

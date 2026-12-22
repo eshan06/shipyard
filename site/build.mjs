@@ -1,11 +1,12 @@
 /**
  * Build the marketing site into `site/dist/`.
  *
- * The page is a single static HTML file with no framework and no runtime
- * dependencies; this script only assembles a deployable directory:
+ * The page is a single static HTML file with no framework, no JavaScript and
+ * no runtime dependencies; this script only assembles a deployable directory:
  *
- *  1. copies `index.html`, substituting the demo URL
- *  2. copies the screenshots from `docs/media/` into `dist/img/`
+ *  1. copies `index.html`, substituting the demo URL and the site's own origin
+ *  2. copies the fonts from `site/fonts/` into `dist/fonts/`
+ *  3. copies the screenshots from `docs/media/` into `dist/img/`
  *
  * The screenshots live in `docs/media/` because the README uses them too —
  * copying at build time keeps one source of truth instead of a second set of
@@ -25,7 +26,7 @@ const DIST = path.join(SITE, "dist");
 const MEDIA = path.join(REPO_ROOT, "docs", "media");
 
 /** Screenshots referenced by index.html. */
-const IMAGES = ["overview.png", "preview-detail.png", "reviewbot.png", "cli.png"];
+const IMAGES = ["overview.png", "overview-phone.png", "preview-detail.png"];
 
 /**
  * Where the "Try the demo" buttons point.
@@ -35,12 +36,26 @@ const IMAGES = ["overview.png", "preview-detail.png", "reviewbot.png", "cli.png"
  */
 const DEMO_URL = process.env.DEMO_URL?.trim() || "https://github.com/eshan06/shipyard";
 
+/**
+ * This site's own origin, with a trailing slash, for the social preview image:
+ * most link previews ignore a relative `og:image`. Vercel provides the
+ * production domain at build time. Without either, the path stays relative.
+ */
+const origin = process.env.SITE_URL?.trim() || process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+const SITE_URL = origin
+  ? `${/^https?:/.test(origin) ? "" : "https://"}${origin.replace(/\/+$/, "")}/`
+  : "";
+
 await rm(DIST, { recursive: true, force: true });
 await mkdir(path.join(DIST, "img"), { recursive: true });
 
 const html = await readFile(path.join(SITE, "index.html"), "utf8");
-await writeFile(path.join(DIST, "index.html"), html.replaceAll("__DEMO_URL__", DEMO_URL));
+await writeFile(
+  path.join(DIST, "index.html"),
+  html.replaceAll("__DEMO_URL__", DEMO_URL).replaceAll("__SITE_URL__", SITE_URL),
+);
 
+await cp(path.join(SITE, "fonts"), path.join(DIST, "fonts"), { recursive: true });
 for (const image of IMAGES) {
   await cp(path.join(MEDIA, image), path.join(DIST, "img", image));
 }

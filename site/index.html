@@ -4,454 +4,588 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Shipyard — a live environment for every pull request</title>
-<meta name="description" content="Shipyard gives every pull request a real, isolated full-stack environment — app, API, seeded database, cache — then tears it down automatically. Try the interactive demo." />
+<meta name="description" content="Shipyard gives every pull request its own live environment, with the web app, API, database and cache, then tears it down when the pull request closes. Try the interactive demo." />
+<meta name="theme-color" content="#e4eae7" />
 
 <meta property="og:type" content="website" />
 <meta property="og:title" content="Shipyard — a live environment for every pull request" />
-<meta property="og:description" content="Disposable full-stack preview environments per PR, with live logs, cost tracking, and an LLM code reviewer." />
-<meta property="og:image" content="img/overview.png" />
+<meta property="og:description" content="Disposable full-stack preview environments for each pull request, with live logs, cost tracking and an LLM code reviewer." />
+<meta property="og:image" content="__SITE_URL__img/overview.png" />
 <meta name="twitter:card" content="summary_large_image" />
 
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚓</text></svg>" />
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'><path fill='%23eef2f0' stroke='%230b2b33' stroke-width='2' d='M1 1h20v20H1z'/><path fill='%230b2b33' d='M6.5 6.5h9v9h-9z'/></svg>" />
+<link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin />
 
 <style>
-/* Design tokens lifted from the dashboard (apps/web/src/app/shipyard.css) so
-   the marketing page and the product read as one system. */
-:root{
-  --bg:#0a0b0f; --panel:#101218; --panel-2:#14161d; --inset:#0c0d12;
-  --line:rgba(255,255,255,.075); --line-strong:rgba(255,255,255,.14);
-  --tx:#e8eaf0; --tx-mid:#9aa1ad; --tx-dim:#6a7280; --tx-faint:#474d58;
-  --acc:#ff5c8a; --acc-bright:#ff7aa3; --acc-soft:rgba(255,92,138,.13); --acc-line:rgba(255,92,138,.32);
-  --green:#34d27b; --green-soft:rgba(52,210,123,.13); --green-line:rgba(52,210,123,.30);
-  --blue:#4c9dff; --blue-soft:rgba(76,157,255,.14); --blue-line:rgba(76,157,255,.32);
-  --amber:#f5b13d; --teal:#2dd4bf;
-  --radius:9px; --radius-lg:14px;
-  --sans:"Space Grotesk","Segoe UI",system-ui,sans-serif;
-  --mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace;
-  --shadow-lg:0 24px 60px -20px rgba(0,0,0,.7);
-  --maxw:1120px;
+@font-face {
+  font-family: Archivo;
+  src: url(fonts/archivo.woff2) format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
 }
-*{box-sizing:border-box;margin:0;padding:0}
-html{scroll-behavior:smooth}
-body{
-  background:var(--bg); color:var(--tx); font-family:var(--sans);
-  -webkit-font-smoothing:antialiased; line-height:1.6; overflow-x:hidden;
-}
-/* Faint grid, like the dashboard canvas. */
-body::before{
-  content:""; position:fixed; inset:0; pointer-events:none; z-index:0;
-  background-image:linear-gradient(rgba(255,255,255,.022) 1px,transparent 1px),
-                   linear-gradient(90deg,rgba(255,255,255,.022) 1px,transparent 1px);
-  background-size:52px 52px;
-  mask-image:radial-gradient(ellipse 80% 60% at 50% 0%,#000 40%,transparent 100%);
-}
-.wrap{max-width:var(--maxw);margin:0 auto;padding:0 24px;position:relative;z-index:1}
-a{color:inherit;text-decoration:none}
-img{max-width:100%;display:block}
-
-/* ── nav ─────────────────────────────────────────────────────── */
-header{
-  position:sticky;top:0;z-index:50;backdrop-filter:blur(12px);
-  background:rgba(10,11,15,.82);border-bottom:1px solid var(--line);
-}
-.nav{display:flex;align-items:center;justify-content:space-between;height:62px}
-.brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:-.01em}
-.brand .mark{
-  width:30px;height:30px;border-radius:8px;display:grid;place-items:center;font-size:16px;
-  background:linear-gradient(140deg,var(--acc),var(--acc-bright));box-shadow:0 4px 14px -4px var(--acc-line);
-}
-.brand small{display:block;font-family:var(--mono);font-size:9px;letter-spacing:.14em;color:var(--tx-dim);font-weight:500;text-transform:uppercase;margin-top:-3px}
-.nav-links{display:flex;align-items:center;gap:8px}
-.nav-links a{padding:8px 12px;border-radius:var(--radius);font-size:14px;color:var(--tx-mid);transition:color .15s,background .15s}
-.nav-links a:hover{color:var(--tx);background:var(--panel-2)}
-
-/* ── buttons ─────────────────────────────────────────────────── */
-.btn{
-  display:inline-flex;align-items:center;gap:8px;padding:11px 18px;border-radius:var(--radius);
-  font-size:14px;font-weight:600;border:1px solid transparent;transition:.15s;white-space:nowrap;
-}
-.btn-primary{background:var(--acc);color:#1a0410;box-shadow:0 6px 20px -8px var(--acc-line)}
-.btn-primary:hover{background:var(--acc-bright);transform:translateY(-1px)}
-.btn-ghost{border-color:var(--line-strong);color:var(--tx)}
-.btn-ghost:hover{background:var(--panel-2);border-color:var(--acc-line)}
-.btn-sm{padding:8px 14px;font-size:13px}
-
-/* ── hero ────────────────────────────────────────────────────── */
-.hero{padding:96px 0 56px;text-align:center}
-.eyebrow{
-  display:inline-flex;align-items:center;gap:8px;font-family:var(--mono);font-size:11.5px;
-  letter-spacing:.1em;text-transform:uppercase;color:var(--acc-bright);
-  background:var(--acc-soft);border:1px solid var(--acc-line);padding:6px 13px;border-radius:99px;margin-bottom:24px;
-}
-.dot{width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px var(--green-soft)}
-h1{
-  font-size:clamp(34px,5.6vw,60px);line-height:1.08;letter-spacing:-.03em;font-weight:700;
-  max-width:17ch;margin:0 auto 20px;
-}
-h1 .grad{background:linear-gradient(100deg,var(--acc) 10%,var(--acc-bright) 60%,var(--teal));-webkit-background-clip:text;background-clip:text;color:transparent}
-.lede{font-size:clamp(15.5px,1.9vw,18.5px);color:var(--tx-mid);max-width:64ch;margin:0 auto 32px}
-.cta-row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
-.cta-note{margin-top:16px;font-family:var(--mono);font-size:12px;color:var(--tx-faint)}
-
-/* ── browser frame ───────────────────────────────────────────── */
-.shot{
-  border:1px solid var(--line-strong);border-radius:var(--radius-lg);overflow:hidden;
-  background:var(--panel);box-shadow:var(--shadow-lg);
-}
-.shot-bar{
-  display:flex;align-items:center;gap:7px;padding:10px 14px;
-  background:var(--panel-2);border-bottom:1px solid var(--line);
-}
-.tl{width:10px;height:10px;border-radius:50%}
-.shot-url{
-  margin-left:10px;font-family:var(--mono);font-size:11px;color:var(--tx-dim);
-  background:var(--inset);border:1px solid var(--line);border-radius:6px;padding:3px 10px;
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-}
-.hero-shot{margin-top:56px;position:relative}
-.hero-shot::after{
-  content:"";position:absolute;inset:auto 0 -1px 0;height:120px;
-  background:linear-gradient(to bottom,transparent,var(--bg));pointer-events:none;
+@font-face {
+  font-family: "Chivo Mono";
+  src: url(fonts/chivo-mono.woff2) format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
 }
 
-/* ── metrics ─────────────────────────────────────────────────── */
-.metrics{
-  display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);
-  border:1px solid var(--line);border-radius:var(--radius-lg);overflow:hidden;margin:72px 0;
-}
-.metric{background:var(--panel);padding:26px 20px;text-align:center}
-.metric b{display:block;font-family:var(--mono);font-size:clamp(21px,3vw,29px);font-weight:600;letter-spacing:-.02em;color:var(--tx)}
-.metric span{display:block;font-size:12.5px;color:var(--tx-dim);margin-top:5px}
+/* The dashboard's light tokens (apps/web/src/app/globals.css), same meanings:
+   yellow is work in progress and nothing else, water is time already passed. */
+:root {
+  --ground: #e4eae7;
+  --surface: #eef2f0;
+  --water: #d2dedb;
+  --ink: #0b2b33;
+  --mid: #40595f;
+  --line: #b4c3bf;
+  --hull: #14505b;
+  --signal: #f4c400;
 
-/* ── sections ────────────────────────────────────────────────── */
-section{padding:64px 0}
-.sec-head{max-width:60ch;margin-bottom:40px}
-.kicker{font-family:var(--mono);font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--acc);margin-bottom:12px}
-h2{font-size:clamp(25px,3.4vw,36px);letter-spacing:-.025em;line-height:1.18;font-weight:700;margin-bottom:14px}
-.sec-head p{color:var(--tx-mid);font-size:16px}
-
-.grid-2{display:grid;grid-template-columns:repeat(2,1fr);gap:18px}
-.card{
-  background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg);
-  padding:26px;transition:border-color .18s,transform .18s;
-}
-.card:hover{border-color:var(--line-strong);transform:translateY(-2px)}
-.card .ico{
-  width:38px;height:38px;border-radius:10px;display:grid;place-items:center;
-  font-size:18px;margin-bottom:16px;border:1px solid var(--line);
-}
-.card h3{font-size:17px;font-weight:600;letter-spacing:-.01em;margin-bottom:8px}
-.card p{color:var(--tx-mid);font-size:14.5px}
-.i-acc{background:var(--acc-soft);border-color:var(--acc-line)!important}
-.i-green{background:var(--green-soft);border-color:var(--green-line)!important}
-.i-blue{background:var(--blue-soft);border-color:var(--blue-line)!important}
-.i-amber{background:rgba(245,177,61,.14);border-color:rgba(245,177,61,.30)!important}
-
-/* ── flow ────────────────────────────────────────────────────── */
-.flow{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
-.step{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:20px;position:relative}
-.step .n{font-family:var(--mono);font-size:11px;color:var(--acc);margin-bottom:10px;letter-spacing:.08em}
-.step h4{font-size:14.5px;font-weight:600;margin-bottom:6px}
-.step p{font-size:13.5px;color:var(--tx-dim)}
-
-/* ── split feature ───────────────────────────────────────────── */
-.split{display:grid;grid-template-columns:.85fr 1.15fr;gap:44px;align-items:center}
-.split.rev{grid-template-columns:1.15fr .85fr}
-.split.rev .split-copy{order:2}
-.bullets{list-style:none;margin-top:20px;display:grid;gap:11px}
-.bullets li{display:flex;gap:11px;font-size:14.5px;color:var(--tx-mid);align-items:flex-start}
-.bullets .tick{color:var(--green);flex-shrink:0;margin-top:1px}
-
-/* ── stack ───────────────────────────────────────────────────── */
-.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
-.chip{
-  font-family:var(--mono);font-size:12px;color:var(--tx-mid);
-  background:var(--panel-2);border:1px solid var(--line);border-radius:99px;padding:6px 13px;
+  --mono: "Chivo Mono", ui-monospace, Menlo, monospace;
+  --pad: clamp(16px, 3.6vw, 52px);
+  color-scheme: light;
 }
 
-/* ── final cta ───────────────────────────────────────────────── */
-.final{
-  text-align:center;border:1px solid var(--acc-line);border-radius:var(--radius-lg);
-  padding:60px 28px;margin:40px 0 72px;
-  background:radial-gradient(ellipse 70% 130% at 50% 0%,rgba(255,92,138,.10),transparent 70%),var(--panel);
+*, ::before, ::after { box-sizing: border-box; }
+body, h1, h2, h3, h4, p, ol, ul, dl, dd, figure, pre, table { margin: 0; padding: 0; }
+ol, ul { list-style: none; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  background: var(--ground);
+  color: var(--ink);
+  font: 400 17px/26px Archivo, "Helvetica Neue", Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
 }
-.final h2{margin-bottom:12px}
-.final p{color:var(--tx-mid);max-width:52ch;margin:0 auto 26px}
+img, svg { display: block; }
+a { color: inherit; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+a:hover { text-decoration-thickness: 2px; }
+code, pre { font-family: var(--mono); }
+code { font-size: 0.9em; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+::selection { background: var(--signal); color: var(--ink); }
+[id] { scroll-margin-top: 24px; }
 
-footer{border-top:1px solid var(--line);padding:32px 0 56px;color:var(--tx-faint);font-size:13.5px}
-.foot{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center}
-.foot a{color:var(--tx-dim)}
-.foot a:hover{color:var(--tx)}
+.wrap { max-width: 1520px; margin-inline: auto; padding-inline: var(--pad); }
+.skip {
+  position: absolute; left: var(--pad); top: -60px; z-index: 9;
+  background: var(--ink); color: var(--surface); padding: 10px 16px;
+}
+.skip:focus { top: 8px; }
 
-@media (max-width:900px){
-  .metrics{grid-template-columns:repeat(2,1fr)}
-  .flow{grid-template-columns:repeat(2,1fr)}
-  .split,.split.rev{grid-template-columns:1fr;gap:28px}
-  .split.rev .split-copy{order:0}
+h1, h2, h3, h4 { text-wrap: balance; }
+h2, h3 { font-weight: 750; font-stretch: 108%; letter-spacing: -0.015em; }
+h2 { font-size: clamp(28px, 3vw, 38px); line-height: 1.12; }
+h3 { font-size: clamp(23px, 2.1vw, 28px); line-height: 1.18; }
+h4 { font-size: 18px; line-height: 26px; font-weight: 700; }
+.text { max-width: 62ch; }
+.small { font-size: 15px; line-height: 22px; color: var(--mid); }
+h3 + .text, h4 + .text, h2 + .text { margin-top: 10px; }
+
+.btn {
+  display: inline-flex; align-items: center; min-height: 46px; padding: 0 20px;
+  border: 1.5px solid var(--ink); font-weight: 650; text-decoration: none; white-space: nowrap;
 }
-@media (max-width:640px){
-  .hero{padding:64px 0 40px}
-  .grid-2{grid-template-columns:1fr}
-  .nav-links .hide-sm{display:none}
-  section{padding:48px 0}
+.btn:hover { background: var(--water); }
+.btn.main { background: var(--ink); color: var(--surface); }
+.btn.main:hover { background: var(--hull); border-color: var(--hull); }
+.btns { display: flex; flex-wrap: wrap; gap: 12px; }
+
+/* Header */
+.top { border-bottom: 1px solid var(--ink); }
+.top .wrap { display: flex; align-items: center; min-height: 64px; gap: 28px; }
+.logo {
+  display: inline-flex; align-items: center; gap: 12px; margin-right: auto;
+  font-size: 21px; font-weight: 800; font-stretch: 112%; letter-spacing: -0.025em; text-decoration: none;
 }
-@media (prefers-reduced-motion:reduce){
-  *{transition:none!important;scroll-behavior:auto!important}
+.logo svg { width: 24px; height: 24px; }
+.top nav { display: flex; align-items: center; gap: 28px; }
+.top nav a:not(.btn) { padding-block: 10px; text-decoration: none; }
+.top nav a:not(.btn):hover { text-decoration: underline; }
+.top .btn { min-height: 42px; padding-inline: 16px; }
+
+/* First screen */
+.hero { padding-top: clamp(28px, 4.4vw, 60px); }
+.hero-text { display: grid; gap: 20px; }
+h1 {
+  font-size: clamp(36px, 5vw, 72px); line-height: 1; font-weight: 800;
+  font-stretch: 112%; letter-spacing: -0.035em; max-width: 13ch;
+}
+.hero-text .btns { margin-top: 20px; }
+.hero-text .small { margin-top: 12px; }
+
+/* The chart. One pull request, seven stretches of time.
+   --at and --w place each stretch on a 0-100 scale; "now" ends at --end. The
+   sweep is one linear pass, so each stretch fills as the line crosses it. It
+   plays once, and with motion off (or no support) the chart is just finished. */
+.chart {
+  --t: 8s; --wait: 0.5s; --end: 92;
+  margin-top: clamp(32px, 4vw, 52px);
+}
+.berth { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 20px; padding-bottom: 14px; }
+.berth b { font-weight: 750; margin-right: 8px; }
+.plot { position: relative; }
+.day { display: grid; }
+.s1 { --at: 0; --w: 8; }
+.s2 { --at: 8; --w: 12; }
+.s3 { --at: 20; --w: 13; }
+.s4 { --at: 33; --w: 19; }
+.s5 { --at: 52; --w: 20; }
+.s5a { --at: 52; --w: 5; }
+.s5b { --at: 57; --w: 4; }
+.s5c { --at: 61; --w: 11; }
+.s6 { --at: 72; --w: 11; }
+.s7 { --at: 83; --w: 9; }
+
+.track { background: var(--surface); }
+.fill { position: relative; display: flex; height: 100%; background: var(--water); }
+.bar { position: relative; flex: 1 1 0; }
+.mark { flex: none; width: 15px; height: 15px; }
+.name { display: flex; align-items: center; gap: 9px; font-weight: 700; }
+.day .small { text-wrap: pretty; }
+
+/* What each stretch is made of, matching its status mark. */
+.building { border: 2px solid var(--ink); background: repeating-linear-gradient(var(--run), var(--signal) 0 7px, var(--ink) 7px 11px); }
+.deploying { border: 2px solid var(--ink); background: repeating-linear-gradient(var(--run), var(--signal) 0 16px, var(--ink) 16px 32px); }
+.live { background: var(--hull); color: var(--surface); }
+.gone { background: repeating-linear-gradient(135deg, var(--water) 0 6px, var(--mid) 6px 8px); border: 2px solid var(--mid); }
+
+.now { position: absolute; pointer-events: none; }
+.now span {
+  position: absolute; background: var(--ink); color: var(--surface);
+  padding: 4px 11px; font-size: 15px; line-height: 20px; font-weight: 700;
+}
+
+/* The status beside the name. Only the last one stays. */
+.status { display: grid; font-weight: 700; }
+.status > span {
+  grid-area: 1 / 1; display: flex; align-items: center; gap: 8px; visibility: hidden;
+}
+.status > span:last-child { visibility: visible; }
+
+@media (min-width: 1000px) {
+  .hero-text { grid-template-columns: minmax(0, 1.28fr) minmax(0, 1fr); align-items: start; gap: 48px; }
+  .hero-text > div { padding-top: 4px; }
+  .hero-text .text { max-width: 52ch; }
+  .chart { --run: 90deg; --track: clamp(132px, 13vw, 200px); --bar: calc(var(--track) * 0.48); }
+  .day {
+    grid-template-columns:
+      minmax(0, 8fr) minmax(0, 12fr) minmax(0, 13fr) minmax(0, 19fr)
+      minmax(0, 20fr) minmax(0, 11fr) minmax(0, 9fr) minmax(0, 8fr);
+  }
+  .day time { display: block; height: 34px; padding-left: 8px; font-size: 15px; line-height: 22px; color: var(--mid); white-space: nowrap; }
+  .day li:last-child { padding-top: 34px; }
+  .track { height: var(--track); border-block: 1.5px solid var(--ink); border-left: 1px solid var(--line); }
+  .s1 .track { border-left: 5px solid var(--ink); }
+  .fill { align-items: center; }
+  .bar { height: var(--bar); }
+  .waiting::after, .idle { background: linear-gradient(var(--mid) 0 0) center / 100% 2px no-repeat; }
+  .waiting { flex: none; width: 100%; display: flex; align-items: center; }
+  .waiting::after { content: ""; flex: 1; height: 100%; }
+  .flag { width: 40px; height: 40px; }
+  .hash { display: block; padding-left: 16px; font: 500 15px/var(--bar) var(--mono); }
+  .gone { flex: 0 0 46%; }
+  .label { padding: 14px 14px 0 8px; }
+  .now { inset: 34px calc(100% - var(--end) * 1%) auto 0; height: var(--track); border-right: 2px solid var(--ink); }
+  .now span { left: calc(100% + 1px); bottom: 100%; }
+}
+
+/* Narrower than that, time runs down the page instead of across it. */
+@media (max-width: 999.98px) {
+  .chart { --run: 180deg; --end: 93; }
+  .s1 { --at: 0; --w: 11; }
+  .s2 { --at: 11; --w: 12; }
+  .s3 { --at: 23; --w: 11; }
+  .s4 { --at: 34; --w: 17; }
+  .s5 { --at: 51; --w: 19; }
+  .s5a { --at: 51; --w: 5; }
+  .s5b { --at: 56; --w: 3.5; }
+  .s5c { --at: 59.5; --w: 10.5; }
+  .s6 { --at: 70; --w: 12; }
+  .s7 { --at: 82; --w: 11; }
+  .plot { border-block: 1.5px solid var(--ink); }
+  .day { height: 620px; grid-template-rows: 11fr 12fr 11fr 17fr 19fr 12fr 11fr 7fr; }
+  .day li { display: grid; grid-template-columns: 76px 44px minmax(0, 1fr); min-height: 0; }
+  .day li + li > * { border-top: 1px solid var(--line); }
+  .day time { padding-top: 8px; font-size: 14px; line-height: 22px; color: var(--mid); }
+  .day li:last-child .track { grid-column: 2; }
+  .fill { flex-direction: column; align-items: center; }
+  .bar { width: 26px; }
+  .waiting::after, .idle { background: linear-gradient(var(--mid) 0 0) center / 2px 100% no-repeat; }
+  .waiting { display: flex; flex-direction: column; align-items: center; }
+  .waiting::after { content: ""; flex: 1; width: 100%; }
+  .flag { width: 26px; height: 26px; }
+  .hash { display: none; }
+  .gone { flex: 0 0 46%; }
+  .label { padding: 8px 0 0 16px; }
+  .now { inset: 0 auto calc(100% - var(--end) * 1%) 0; width: 120px; border-bottom: 2px solid var(--ink); }
+  .now span { left: 0; top: 100%; }
+}
+
+@media (min-width: 640px) and (max-width: 999.98px) {
+  .label { display: grid; grid-template-columns: 170px minmax(0, 1fr); align-items: baseline; align-content: start; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fill {
+    animation: wipe calc(var(--w) / var(--end) * var(--t)) linear
+      calc(var(--wait) + var(--at) / var(--end) * var(--t)) backwards;
+  }
+  .now { animation: sweep var(--t) linear var(--wait) backwards; }
+  .status > span {
+    animation: hold calc(var(--w) / var(--end) * var(--t)) linear
+      calc(var(--wait) + var(--at) / var(--end) * var(--t));
+  }
+  .status > .s1 { animation: hold calc(var(--wait) + var(--w) / var(--end) * var(--t)) linear; }
+  .status > span:last-child {
+    animation: until calc(var(--wait) + var(--at) / var(--end) * var(--t)) linear;
+  }
+  @keyframes hold { from, to { visibility: visible; } }
+  @keyframes until { from, to { visibility: hidden; } }
+  @media (min-width: 1000px) {
+    @keyframes wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+    @keyframes sweep { from { transform: translateX(-100%); } }
+  }
+  @media (max-width: 999.98px) {
+    @keyframes wipe { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
+    @keyframes sweep { from { transform: translateY(-100%); } }
+  }
+}
+.caption { margin-top: 20px; }
+
+/* The same day, read downwards: the bar turns and runs down the page. */
+.steps { padding-top: clamp(72px, 9vw, 128px); }
+.steps > .wrap > h2 { padding-bottom: clamp(28px, 3vw, 40px); }
+.step { display: grid; grid-template-columns: 14px minmax(0, 1fr); column-gap: 20px; }
+.rail { --run: 180deg; display: flex; flex-direction: column; align-items: center; grid-row: 1 / 3; }
+.rail > i { flex: 1 1 0; width: 100%; }
+.rail .thin { background: linear-gradient(var(--mid) 0 0) center / 2px 100% no-repeat; }
+.rail svg { flex: none; width: 100%; height: auto; }
+.when { grid-column: 2; border-top: 1px solid var(--ink); padding-top: 14px; }
+.when > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; }
+.when .name { font-size: 15px; line-height: 22px; }
+.when time { font-size: 15px; line-height: 22px; color: var(--mid); }
+.what { grid-column: 2; padding: 10px 0 clamp(48px, 6vw, 84px); }
+.part { margin-top: 40px; }
+.facts { border-bottom: 1px solid var(--line); }
+.facts li { border-top: 1px solid var(--line); padding: 11px 0; }
+.pair { display: grid; gap: 24px; }
+
+@media (min-width: 1100px) {
+  .step { grid-template-columns: 172px 26px minmax(0, 1fr); column-gap: 0; }
+  .rail { grid-column: 2; grid-row: 1; }
+  .when { grid-column: 1; grid-row: 1; padding-right: 20px; }
+  .when > div { display: block; position: sticky; top: 20px; }
+  .when time { display: block; margin-bottom: 2px; }
+  .what { grid-column: 3; border-top: 1px solid var(--ink); padding: 12px 0 84px 52px; }
+  .pair { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 64px; }
+  .part { margin-top: 56px; }
+}
+
+table { width: 100%; border-collapse: collapse; text-align: left; }
+caption { text-align: left; padding-bottom: 10px; }
+th, td { border-top: 1px solid var(--line); padding: 10px 16px 10px 0; vertical-align: top; }
+thead th { border-top: 0; border-bottom: 1px solid var(--ink); font-weight: 400; color: var(--mid); font-size: 15px; padding-block: 4px; }
+tbody tr:first-child td { border-top: 0; }
+tbody { border-bottom: 1px solid var(--line); }
+td:first-child { font-weight: 700; }
+td:last-child, th:last-child { padding-right: 0; white-space: nowrap; }
+
+.panel { border: 1.5px solid var(--ink); background: var(--surface); }
+pre.panel { overflow-x: auto; padding: 16px 20px; font-size: 14px; line-height: 23px; }
+pre b { font-weight: 600; }
+.panel img { width: 100%; height: auto; }
+figcaption { padding-top: 10px; }
+.part figure, figure.part { min-width: 0; }
+
+.board { padding-block: clamp(56px, 7vw, 96px); }
+.board .btns { margin-block: 22px 40px; }
+
+.hood { border-top: 1px solid var(--ink); padding-block: clamp(48px, 6vw, 80px); }
+.hood dl { margin-block: 28px 32px; border-bottom: 1px solid var(--line); }
+.hood dl > div { display: grid; gap: 2px 32px; border-top: 1px solid var(--line); padding: 14px 0; }
+.hood dt { font-weight: 700; }
+@media (min-width: 760px) {
+  .hood dl > div { grid-template-columns: 172px minmax(0, 1fr); }
+}
+@media (min-width: 1100px) {
+  .hood dl > div { grid-template-columns: 250px minmax(0, 1fr); gap: 0; }
+}
+
+.foot { border-top: 1px solid var(--ink); }
+.foot .wrap { display: flex; flex-wrap: wrap; gap: 8px 28px; padding-block: 26px; }
+.foot p { margin-right: auto; }
+.foot a { padding-block: 4px; }
+
+@media (max-width: 759.98px) {
+  body { font-size: 16px; line-height: 25px; }
+  .wide-only { display: none; }
+  .top nav { gap: 18px; }
+  /* A whole dashboard is unreadable this small: show the part that matters. */
+  .crop { overflow: hidden; height: 470px; }
+  .crop img { width: 290%; max-width: none; }
+}
+@media (max-width: 379.98px) {
+  h1 { font-size: 31px; }
+  .top nav a:not(.btn) { display: none; }
 }
 </style>
 </head>
 <body>
 
-<header>
-  <div class="wrap nav">
-    <a class="brand" href="#top">
-      <span class="mark">⚓</span>
-      <span>Shipyard<small>preview envs</small></span>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top" id="top">
+  <div class="wrap">
+    <a class="logo" href="#top">
+      <svg viewBox="0 0 22 22" aria-hidden="true"><path fill="#eef2f0" stroke="#0b2b33" stroke-width="2" d="M1 1h20v20H1z"/><path fill="#0b2b33" d="M6.5 6.5h9v9h-9z"/></svg>
+      Shipyard
     </a>
-    <nav class="nav-links">
-      <a class="hide-sm" href="#how">How it works</a>
-      <a class="hide-sm" href="#review">AI review</a>
+    <nav aria-label="Main">
+      <a class="wide-only" href="#how">How it works</a>
+      <a class="wide-only" href="#review">Code review</a>
       <a href="https://github.com/eshan06/shipyard">GitHub</a>
-      <a class="btn btn-primary btn-sm" href="__DEMO_URL__">Live demo</a>
+      <a class="btn main" href="__DEMO_URL__">Live demo</a>
     </nav>
   </div>
 </header>
 
-<main id="top">
+<!-- Status marks, drawn exactly as the dashboard draws them (components/status.tsx). -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="queued" viewBox="0 0 14 14"><path fill="#14505b" d="M0 0h14v14H0z"/><path fill="#eef2f0" d="M4.5 4.5h5v5h-5z"/></symbol>
+  <symbol id="building" viewBox="0 0 14 14"><path fill="#f4c400" d="M0 0h14v14H0z"/><path fill="#0b2b33" d="M4 0h2v14H4zM8 0h2v14H8z"/><path fill="none" stroke="#0b2b33" stroke-width="1.5" d="M.75.75h12.5v12.5H.75z"/></symbol>
+  <symbol id="deploying" viewBox="0 0 14 14"><path fill="#f4c400" d="M0 0h7v14H0z"/><path fill="#0b2b33" d="M7 0h7v14H7z"/><path fill="none" stroke="#0b2b33" stroke-width="1.5" d="M.75.75h12.5v12.5H.75z"/></symbol>
+  <symbol id="running" viewBox="0 0 14 14"><path fill="#14505b" d="M0 0h14v14H0z"/></symbol>
+  <symbol id="stopped" viewBox="0 0 14 14"><path fill="#40595f" d="M0 0h14v14H0z"/><path stroke="#eef2f0" stroke-width="2.2" d="m0 0 14 14M14 0 0 14"/></symbol>
+  <symbol id="destroyed" viewBox="0 0 14 14"><path fill="none" stroke="#40595f" stroke-width="1.5" d="M.75.75h12.5v12.5H.75z"/></symbol>
+</svg>
 
-  <!-- hero -->
+<main id="main">
+
   <div class="wrap hero">
-    <span class="eyebrow"><span class="dot"></span> Open source · Live demo, no signup</span>
-    <h1>Every pull request gets a <span class="grad">real environment</span>.</h1>
-    <p class="lede">
-      Shipyard spins up a live, isolated full-stack environment for each PR —
-      app, API, seeded database, cache — and tears it down automatically when the
-      PR closes. Reviewers click a link and test the actual change instead of
-      reading the diff.
-    </p>
-    <div class="cta-row">
-      <a class="btn btn-primary" href="__DEMO_URL__">Try the live demo →</a>
-      <a class="btn btn-ghost" href="https://github.com/eshan06/shipyard">View source</a>
-    </div>
-    <p class="cta-note">The demo is the real dashboard on simulated data. Nothing to install.</p>
-  </div>
-
-  <div class="wrap hero-shot">
-    <div class="shot">
-      <div class="shot-bar">
-        <span class="tl" style="background:#ff5f57"></span>
-        <span class="tl" style="background:#febc2e"></span>
-        <span class="tl" style="background:#28c840"></span>
-        <span class="shot-url">shipyard.acme.dev/overview</span>
-      </div>
-      <img src="img/overview.png" alt="Shipyard dashboard showing active preview environments, recent deployments and month-to-date cost" width="1600" height="950" />
-    </div>
-  </div>
-
-  <!-- metrics -->
-  <div class="wrap">
-    <div class="metrics">
-      <div class="metric"><b>615/s</b><span>sustained requests</span></div>
-      <div class="metric"><b>100 ms</b><span>p99 latency</span></div>
-      <div class="metric"><b>0</b><span>failures in 36k requests</span></div>
-      <div class="metric"><b>240+</b><span>tests across 3 languages</span></div>
-    </div>
-  </div>
-
-  <!-- features -->
-  <section class="wrap">
-    <div class="sec-head">
-      <p class="kicker">What it does</p>
-      <h2>Preview environments that include the whole stack</h2>
-      <p>Most preview tools deploy a frontend. Real review needs the services behind it — a database with believable data, a cache, background workers.</p>
-    </div>
-    <div class="grid-2">
-      <div class="card">
-        <div class="ico i-acc">🚀</div>
-        <h3>Automatic, per pull request</h3>
-        <p>A GitHub webhook opens an environment when the PR opens, redeploys it on every push, and destroys it on close. No one files a ticket for a staging slot.</p>
-      </div>
-      <div class="card">
-        <div class="ico i-blue">🗄️</div>
-        <h3>Full stack, seeded</h3>
-        <p>Web, API, Postgres, Redis and workers come up together, with seed templates loading believable data so the environment is worth clicking through.</p>
-      </div>
-      <div class="card">
-        <div class="ico i-green">🔐</div>
-        <h3>Built for untrusted code</h3>
-        <p>Previews run code from any contributor's branch, so containers drop Linux capabilities, get CPU/memory/PID quotas and a read-only root, on a per-preview network.</p>
-      </div>
-      <div class="card">
-        <div class="ico i-amber">💸</div>
-        <h3>Cleans up after itself</h3>
-        <p>Idle previews auto-stop, closed PRs are reaped on a TTL, and per-preview usage rolls up to dollars against a team budget — so the bill can't drift.</p>
-      </div>
-    </div>
-  </section>
-
-  <!-- how -->
-  <section class="wrap" id="how">
-    <div class="sec-head">
-      <p class="kicker">How it works</p>
-      <h2>Webhook in, live URL out</h2>
-    </div>
-    <div class="flow">
-      <div class="step">
-        <div class="n">01</div><h4>PR opened</h4>
-        <p>A signed GitHub webhook hits the control plane, which records the PR and queues a deploy.</p>
-      </div>
-      <div class="step">
-        <div class="n">02</div><h4>Stack planned</h4>
-        <p>The planner turns the repo's config into a container graph and resolves it in dependency order.</p>
-      </div>
-      <div class="step">
-        <div class="n">03</div><h4>Built &amp; started</h4>
-        <p>Workers build images and start containers, streaming logs to the dashboard as it happens.</p>
-      </div>
-      <div class="step">
-        <div class="n">04</div><h4>Routed &amp; reaped</h4>
-        <p>A reverse proxy maps <code style="font-family:var(--mono);font-size:12.5px;color:var(--acc-bright)">&lt;slug&gt;.preview.you.dev</code> to the stack — until it goes idle.</p>
-      </div>
-    </div>
-  </section>
-
-  <!-- live logs split -->
-  <section class="wrap">
-    <div class="split">
-      <div class="split-copy">
-        <p class="kicker">Real-time</p>
-        <h2>Watch a deploy happen</h2>
-        <p style="color:var(--tx-mid);font-size:15.5px">
-          Build and runtime logs stream from the worker to your browser over
-          server-sent events. Status changes land the moment they happen, so a
-          deploy is something you watch rather than something you refresh.
-        </p>
-        <ul class="bullets">
-          <li><span class="tick">✓</span> Live log tail with backfill, pause and search</li>
-          <li><span class="tick">✓</span> Per-service health as containers come up</li>
-          <li><span class="tick">✓</span> One-click redeploy, stop and destroy</li>
-        </ul>
-      </div>
-      <div class="shot">
-        <div class="shot-bar">
-          <span class="tl" style="background:#ff5f57"></span>
-          <span class="tl" style="background:#febc2e"></span>
-          <span class="tl" style="background:#28c840"></span>
-          <span class="shot-url">shipyard.acme.dev/previews/pr-412</span>
+    <div class="hero-text">
+      <h1>Every pull request gets a real environment.</h1>
+      <div>
+        <p class="text">Shipyard starts a live, isolated copy of the whole app for each pull request, and tears it down when the pull request closes. Reviewers open a link and test the change itself instead of reading the diff.</p>
+        <div class="btns">
+          <a class="btn main" href="__DEMO_URL__">Try the live demo</a>
+          <a class="btn" href="https://github.com/eshan06/shipyard">View source</a>
         </div>
-        <img src="img/preview-detail.png" alt="Preview detail page showing four healthy services and a live streaming deployment log" width="1600" height="950" loading="lazy" />
+        <p class="small">The demo is the real dashboard on simulated data. No signup, nothing to install.</p>
       </div>
     </div>
-  </section>
 
-  <!-- review bot -->
-  <section class="wrap" id="review">
-    <div class="split rev">
-      <div class="shot">
-        <div class="shot-bar">
-          <span class="tl" style="background:#ff5f57"></span>
-          <span class="tl" style="background:#febc2e"></span>
-          <span class="tl" style="background:#28c840"></span>
-          <span class="shot-url">github.com/acme/storefront/pull/952</span>
-        </div>
-        <img src="img/reviewbot.png" alt="LLM review bot posting security, bug and style findings as a pull request comment" width="1600" height="1000" loading="lazy" />
+    <figure class="chart" aria-labelledby="chart-caption">
+      <div class="berth">
+        <span><b>412</b> feat: redesigned product detail page</span>
+        <span class="status" aria-hidden="true">
+          <span class="s1"><svg class="mark"><use href="#queued"/></svg>Queued</span>
+          <span class="s2"><svg class="mark"><use href="#building"/></svg>Building</span>
+          <span class="s3"><svg class="mark"><use href="#deploying"/></svg>Deploying</span>
+          <span class="s4"><svg class="mark"><use href="#running"/></svg>Running</span>
+          <span class="s5a"><svg class="mark"><use href="#building"/></svg>Building</span>
+          <span class="s5b"><svg class="mark"><use href="#deploying"/></svg>Deploying</span>
+          <span class="s5c"><svg class="mark"><use href="#running"/></svg>Running</span>
+          <span class="s6"><svg class="mark"><use href="#stopped"/></svg>Stopped</span>
+          <span class="s7"><svg class="mark"><use href="#destroyed"/></svg>Destroyed</span>
+        </span>
       </div>
-      <div class="split-copy">
-        <p class="kicker">AI code review</p>
-        <h2>A first-pass reviewer on every diff</h2>
-        <p style="color:var(--tx-mid);font-size:15.5px">
-          A Python service consumes the same PR events, analyses the diff for
-          security, correctness and style issues, and posts its findings back to
-          the pull request — so the humans start from a shorter list.
-        </p>
-        <ul class="bullets">
-          <li><span class="tick">✓</span> Pluggable backends — Claude, a local Ollama model, or offline</li>
-          <li><span class="tick">✓</span> Findings grounded in the diff, so it can't invent files</li>
-          <li><span class="tick">✓</span> Bounded prompts and capped findings to control spend</li>
-        </ul>
+      <div class="plot">
+        <ol class="day" role="list">
+          <li class="s1">
+            <time datetime="09:12">9:12 AM</time>
+            <div class="track"><div class="fill"><div class="bar waiting"><svg class="flag"><use href="#queued"/></svg></div></div></div>
+            <div class="label"><p class="name">Opened</p><p class="small">On GitHub.</p></div>
+          </li>
+          <li class="s2">
+            <time datetime="09:12">9:12 AM</time>
+            <div class="track"><div class="fill"><div class="bar building"></div></div></div>
+            <div class="label"><p class="name"><svg class="mark" aria-hidden="true"><use href="#building"/></svg>Building</p><p class="small">Workers build its images.</p></div>
+          </li>
+          <li class="s3">
+            <time datetime="09:13">9:13 AM</time>
+            <div class="track"><div class="fill"><div class="bar deploying"></div></div></div>
+            <div class="label"><p class="name"><svg class="mark" aria-hidden="true"><use href="#deploying"/></svg>Deploying</p><p class="small">Its services start in order.</p></div>
+          </li>
+          <li class="s4">
+            <time datetime="09:14">9:14 AM</time>
+            <div class="track"><div class="fill"><div class="bar live"><span class="hash">a1b2c3d</span></div></div></div>
+            <div class="label"><p class="name"><svg class="mark" aria-hidden="true"><use href="#running"/></svg>Running</p><p class="small">The whole app is live at its own address.</p></div>
+          </li>
+          <li class="s5">
+            <time datetime="11:40">11:40 AM</time>
+            <div class="track"><div class="fill"><div class="bar building" style="flex-grow:5"></div><div class="bar deploying" style="flex-grow:4"></div><div class="bar live" style="flex-grow:11"><span class="hash">5066473</span></div></div></div>
+            <div class="label"><p class="name">New commit</p><p class="small">A push rebuilds and redeploys it.</p></div>
+          </li>
+          <li class="s6">
+            <time datetime="13:42">1:42 PM</time>
+            <div class="track"><div class="fill"><div class="bar idle"></div></div></div>
+            <div class="label"><p class="name"><svg class="mark" aria-hidden="true"><use href="#stopped"/></svg>Stopped</p><p class="small">It went idle.</p></div>
+          </li>
+          <li class="s7">
+            <time datetime="16:05">4:05 PM</time>
+            <div class="track"><div class="fill"><div class="bar gone"></div></div></div>
+            <div class="label"><p class="name">Destroyed</p><p class="small">The PR merged.</p></div>
+          </li>
+          <li aria-hidden="true"><div class="track"></div></li>
+        </ol>
+        <div class="now" aria-hidden="true"><span>Now</span></div>
       </div>
-    </div>
-  </section>
-
-  <!-- cli -->
-  <section class="wrap">
-    <div class="split">
-      <div class="split-copy">
-        <p class="kicker">Terminal</p>
-        <h2>Or stay in your shell</h2>
-        <p style="color:var(--tx-mid);font-size:15.5px">
-          A dependency-free Go binary talks to the same API as the dashboard,
-          with scoped tokens for CI. List previews, tail logs, trigger a
-          redeploy — without leaving the terminal.
-        </p>
-        <ul class="bullets">
-          <li><span class="tick">✓</span> Live log tailing over the same SSE streams</li>
-          <li><span class="tick">✓</span> <code style="font-family:var(--mono);font-size:13px">--json</code> output for scripting and CI</li>
-          <li><span class="tick">✓</span> Team-scoped API tokens with explicit scopes</li>
-        </ul>
-      </div>
-      <div class="shot">
-        <div class="shot-bar">
-          <span class="tl" style="background:#ff5f57"></span>
-          <span class="tl" style="background:#febc2e"></span>
-          <span class="tl" style="background:#28c840"></span>
-          <span class="shot-url">zsh — shipyard previews list</span>
-        </div>
-        <img src="img/cli.png" alt="Shipyard command-line client listing preview environments in a terminal" width="1400" height="900" loading="lazy" />
-      </div>
-    </div>
-  </section>
-
-  <!-- stack -->
-  <section class="wrap">
-    <div class="sec-head">
-      <p class="kicker">Under the hood</p>
-      <h2>Built like production infrastructure</h2>
-      <p>A typed monorepo with a real state machine, durable queues, and the operational surface you'd want if this were running for a team.</p>
-    </div>
-    <div class="grid-2" style="margin-bottom:22px">
-      <div class="card">
-        <h3>Correct under concurrency</h3>
-        <p>Every status change is a compare-and-swap against an explicit state machine, so racing deploys, teardowns and retries can't corrupt a preview's state.</p>
-      </div>
-      <div class="card">
-        <h3>Operable</h3>
-        <p>Prometheus metrics on the API and worker, health and readiness probes, structured logs, encrypted secrets at rest, and Compose plus Kubernetes manifests.</p>
-      </div>
-    </div>
-    <div class="chips">
-      <span class="chip">TypeScript</span><span class="chip">Next.js</span><span class="chip">Fastify</span>
-      <span class="chip">Go</span><span class="chip">Python</span><span class="chip">PostgreSQL</span>
-      <span class="chip">Redis</span><span class="chip">BullMQ</span><span class="chip">Prisma</span>
-      <span class="chip">Docker</span><span class="chip">Traefik</span><span class="chip">Kubernetes</span>
-    </div>
-  </section>
-
-  <!-- final -->
-  <div class="wrap">
-    <div class="final">
-      <h2>See it running</h2>
-      <p>The demo is the real dashboard backed by simulated data. Open a preview, hit redeploy, and watch the build stream in.</p>
-      <div class="cta-row">
-        <a class="btn btn-primary" href="__DEMO_URL__">Try the live demo →</a>
-        <a class="btn btn-ghost" href="https://github.com/eshan06/shipyard">Read the code</a>
-      </div>
-    </div>
+      <figcaption class="small caption" id="chart-caption">One pull request on an example day. Stretches are not to scale.</figcaption>
+    </figure>
   </div>
+
+  <section class="steps" id="how" aria-labelledby="how-title">
+    <div class="wrap">
+      <h2 id="how-title">The same day, step by step</h2>
+
+      <section class="step">
+        <div class="when"><div><time datetime="09:12">9:12 AM</time><p class="name">Opened</p></div></div>
+        <div class="rail" aria-hidden="true"><svg viewBox="0 0 14 14"><use href="#queued"/></svg><i class="thin"></i></div>
+        <div class="what">
+          <h3>A pull request opens</h3>
+          <p class="text">GitHub sends a signed webhook. Shipyard records the pull request and queues a deploy, then works out which containers the project needs and what order to start them in. Nobody has to ask for a staging slot.</p>
+          <div class="pair part" id="review">
+            <div>
+              <h4>The same event starts a code review</h4>
+              <p class="text">A Python service reads the diff for security, correctness and style problems. With a GitHub App connected, it posts what it finds to the pull request.</p>
+              <ul class="facts" style="margin-top:20px">
+                <li>Runs on Claude, a local Ollama model, or offline pattern checks</li>
+                <li>Drops findings about files that aren't in the diff</li>
+                <li>Caps the size of the prompt and the number of findings, to control spend</li>
+              </ul>
+            </div>
+            <table>
+              <caption class="small">What the offline checks find in the repo's demo diff, <code>src/payments/threeds.ts</code></caption>
+              <thead><tr><th scope="col">Severity</th><th scope="col">Finding</th><th scope="col">Line</th></tr></thead>
+              <tbody>
+                <tr><td>High</td><td>Possible hardcoded credential in changed code</td><td>4</td></tr>
+                <tr><td>Medium</td><td>Empty catch block swallows errors</td><td>33</td></tr>
+                <tr><td>Low</td><td>Unresolved TODO/FIXME marker added</td><td>3</td></tr>
+                <tr><td>Low</td><td>Debug output statement added</td><td>15</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="step">
+        <div class="when"><div><time datetime="09:12">9:12 AM</time><p class="name"><svg class="mark" aria-hidden="true"><use href="#building"/></svg>Building</p></div></div>
+        <div class="rail" aria-hidden="true"><i class="building" style="flex-grow:3"></i><i class="deploying"></i></div>
+        <div class="what">
+          <h3>The build streams in</h3>
+          <div class="pair">
+            <p class="text" style="margin-top:10px">Workers build the images and start the containers. Build and runtime logs reach your browser over server-sent events as it happens, so you can watch a deploy instead of refreshing for it.</p>
+            <ul class="facts">
+              <li>Arrive late and the earlier lines are filled in</li>
+              <li>Pause the log when you need to read it</li>
+              <li>See each service's health as it comes up</li>
+              <li>Redeploy, stop or destroy from the same page</li>
+            </ul>
+          </div>
+          <figure class="part">
+            <div class="panel crop"><img src="img/preview-detail.png" alt="A preview's page in the dashboard during a redeploy: its timeline, the build and deploy progress, the log streaming in, and four services waiting to start" width="3200" height="1900" loading="lazy" /></div>
+            <figcaption class="small">A redeploy in the dashboard, part way through.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="step">
+        <div class="when"><div><time datetime="09:14">9:14 AM</time><p class="name"><svg class="mark" aria-hidden="true"><use href="#running"/></svg>Running</p></div></div>
+        <div class="rail" aria-hidden="true"><i class="live"></i></div>
+        <div class="what">
+          <h3>The whole app runs at its own address</h3>
+          <div class="pair">
+          <p class="text" style="margin-top:10px">A reverse proxy sends <code>&lt;slug&gt;.preview.you.dev</code> to the stack. The web app, API, Postgres and Redis come up together by default. A project that supplies its own Compose services gets those instead, background workers included.</p>
+          <div>
+            <h4>The code is treated as untrusted</h4>
+            <p class="text">A preview runs code from any contributor's branch. Every container has CPU, memory and process limits and a cut-down set of Linux capabilities, and every preview has a network of its own.</p>
+          </div>
+          </div>
+          <div class="part">
+            <h4>You can stay in the terminal</h4>
+            <p class="text">A Go binary with no third-party dependencies talks to the same API as the dashboard. It lists previews, tails logs over the same streams and triggers redeploys, with <code>--json</code> for scripts. Its API tokens belong to one team and carry explicit scopes, so CI can have its own.</p>
+            <pre class="panel" style="margin-top:22px" tabindex="0" role="region" aria-label="Example terminal session"><b>$ shipyard previews list</b>
+STATUS     SLUG               PROJECT       BRANCH              SERVICES  URL
+DEPLOYING  payments-pr-236    Payments API  feat/3ds-challenge  2         -
+RUNNING    storefront-pr-412  Storefront    feat/pdp-redesign   4         https://storefront-pr-412.preview.acme.dev
+
+<b>$ shipyard logs storefront-pr-412</b>
+22:39:27 INFO  web: Waiting for web
+22:39:27 INFO  [web] web is healthy
+22:39:27 INFO  Preview ready at https://storefront-pr-412.preview.acme.dev</pre>
+          </div>
+        </div>
+      </section>
+
+      <section class="step">
+        <div class="when"><div><time datetime="11:40">11:40 AM</time><p class="name">New commit</p></div></div>
+        <div class="rail" aria-hidden="true"><i class="building" style="flex-grow:3"></i><i class="deploying" style="flex-grow:2"></i><i class="live" style="flex-grow:5"></i></div>
+        <div class="what">
+          <h3>A push redeploys it</h3>
+          <p class="text">Every new commit on the pull request rebuilds and redeploys the same preview.</p>
+        </div>
+      </section>
+
+      <section class="step">
+        <div class="when"><div><time datetime="13:42">1:42 PM</time><p class="name"><svg class="mark" aria-hidden="true"><use href="#stopped"/></svg>Stopped</p></div></div>
+        <div class="rail" aria-hidden="true"><svg viewBox="0 0 14 14"><use href="#stopped"/></svg><i class="thin"></i></div>
+        <div class="what">
+          <h3>It stops when it goes idle</h3>
+          <p class="text">A preview with no recent pushes or deploys stops on its own. What each preview used is priced in dollars and added up against the team's budget.</p>
+        </div>
+      </section>
+
+      <section class="step">
+        <div class="when"><div><time datetime="16:05">4:05 PM</time><p class="name"><svg class="mark" aria-hidden="true"><use href="#destroyed"/></svg>Destroyed</p></div></div>
+        <div class="rail" aria-hidden="true"><i class="gone" style="flex:0 0 72px"></i></div>
+        <div class="what">
+          <h3>The pull request closes and it is gone</h3>
+          <p class="text">Closing or merging destroys the preview. A scheduled cleanup catches any that were missed.</p>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <section class="board" aria-labelledby="board-title">
+    <div class="wrap">
+      <h2 id="board-title">Every preview, on the same chart</h2>
+      <p class="text">This is the dashboard's home screen. In the demo you can open a preview, press Redeploy, and watch the build stream in.</p>
+      <div class="btns"><a class="btn main" href="__DEMO_URL__">Try the live demo</a></div>
+      <picture class="panel" style="display:block">
+        <source media="(max-width: 759.98px)" srcset="img/overview-phone.png" width="780" height="1688" />
+        <img src="img/overview.png" alt="The dashboard's home screen: previews grouped by project as bars on a time axis, with failed builds, running previews and the times they are due to stop" width="3200" height="1900" loading="lazy" />
+      </picture>
+    </div>
+  </section>
+
+  <section class="hood" aria-labelledby="hood-title">
+    <div class="wrap">
+      <h2 id="hood-title">Under the hood</h2>
+      <dl>
+        <div><dt>State</dt><dd class="text">The worker moves a preview from one state to the next with a compare-and-swap against an explicit state machine, so when deploys, teardowns and retries overlap, a change based on an out-of-date status is turned away.</dd></div>
+        <div><dt>Operations</dt><dd class="text">Prometheus metrics on the API and the worker, health and readiness probes, structured logs, secrets encrypted at rest, and files for Docker Compose and Kubernetes.</dd></div>
+        <div><dt>Load</dt><dd class="text">About 615 requests a second for a minute, 99% of them answered within 100 ms, with no failures in 36,607. That was one API process on a laptop with 100 simulated users. <a href="https://github.com/eshan06/shipyard/blob/main/tools/loadtest/RESULTS.md">How it was measured</a></dd></div>
+        <div><dt>Tests</dt><dd class="text">More than 240, across TypeScript, Go and Python.</dd></div>
+        <div><dt>Built with</dt><dd class="text">TypeScript, Next.js, Fastify, Go, Python, PostgreSQL, Redis, BullMQ, Prisma, Docker, Traefik and Kubernetes.</dd></div>
+      </dl>
+      <div class="btns">
+        <a class="btn" href="https://github.com/eshan06/shipyard">Read the code</a>
+        <a class="btn" href="https://github.com/eshan06/shipyard/blob/main/docs/DEPLOYMENT.md">Read the docs</a>
+      </div>
+    </div>
+  </section>
 
 </main>
 
-<footer>
-  <div class="wrap foot">
-    <span>Shipyard — preview environments for full-stack teams.</span>
-    <span>
-      <a href="https://github.com/eshan06/shipyard">GitHub</a> ·
-      <a href="__DEMO_URL__">Demo</a> ·
-      <a href="https://github.com/eshan06/shipyard/blob/main/docs/DEPLOYMENT.md">Docs</a>
-    </span>
+<footer class="foot">
+  <div class="wrap">
+    <p>Shipyard, preview environments for full-stack teams.</p>
+    <a href="https://github.com/eshan06/shipyard">GitHub</a>
+    <a href="__DEMO_URL__">Demo</a>
+    <a href="https://github.com/eshan06/shipyard/blob/main/docs/DEPLOYMENT.md">Docs</a>
   </div>
 </footer>
 

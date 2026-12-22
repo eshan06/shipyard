@@ -1,22 +1,13 @@
 "use client";
 
-import { Github, Loader2 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
 
+import { Logo } from "@/components/logo";
+import { StatusMark, type Mark } from "@/components/status";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Separator } from "@/components/ui/separator";
+import { Field, Input } from "@/components/ui/field";
 import { ANALYTICS_EVENTS, trackEvent } from "@/lib/analytics";
 import { api, ApiError } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
@@ -38,6 +29,35 @@ const DEMO_ACCOUNTS: ReadonlyArray<{ email: string; role: string }> = [
   { email: "erin@acme.dev", role: "Viewer" },
 ];
 
+/** The marks a newcomer will see most, and what each one tells them. */
+const MARKS: ReadonlyArray<{ mark: Mark; name: string; meaning: string }> = [
+  {
+    mark: "building",
+    name: "Building",
+    meaning: "Images are being built from the pull request.",
+  },
+  {
+    mark: "deploying",
+    name: "Deploying",
+    meaning: "The build worked and its services are starting.",
+  },
+  {
+    mark: "running",
+    name: "Running",
+    meaning: "The preview is up at its own address.",
+  },
+  {
+    mark: "failed",
+    name: "Failed",
+    meaning: "The build or a service broke. The log says where.",
+  },
+  {
+    mark: "stopped",
+    name: "Stopped",
+    meaning: "Nobody used it for a while. Redeploy to bring it back.",
+  },
+];
+
 /** Resolve a safe in-app redirect target from the `?next=` param. */
 function safeNext(next: string | null): string {
   // Only allow same-origin, absolute in-app paths. Block both `//evil.com` and
@@ -49,9 +69,10 @@ function safeNext(next: string | null): string {
 }
 
 /**
- * The login page: a centered card with a "Sign in with GitHub" button and — in
- * dev only — a password-less dev-login form. Honours a `?next=` deep link and,
- * if the visitor is already authenticated, bounces straight into the app.
+ * The login page: "Sign in with GitHub" and, in dev only, a password-less
+ * dev-login form, beside an introduction to the status marks. Honours a
+ * `?next=` deep link and, if the visitor is already authenticated, bounces
+ * straight into the app.
  */
 function LoginInner(): React.JSX.Element {
   const router = useRouter();
@@ -83,114 +104,98 @@ function LoginInner(): React.JSX.Element {
       await me.mutate();
       // Buffered now; flushed once the authenticated app mounts after redirect.
       trackEvent(ANALYTICS_EVENTS.signedIn, { method: "dev" });
-      toast.success(`Welcome back, ${user.name ?? user.email}`);
+      toast.success(`Signed in as ${user.name ?? user.email}`);
       router.push(next);
     } catch (err) {
-      const message =
-        err instanceof ApiError
-          ? err.message
-          : "Login failed. Is the API running?";
-      toast.error(message);
+      toast.error("Couldn't sign in", {
+        description:
+          err instanceof ApiError
+            ? err.message
+            : "The Shipyard API didn't answer. Check that it's running.",
+      });
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-gradient-to-b from-background to-muted/30 px-4 py-12">
-      <div className="w-full max-w-md">
-        <div className="mb-8 flex flex-col items-center gap-3 text-center">
-          <span
-            className="flex size-12 items-center justify-center rounded-xl bg-primary text-2xl text-primary-foreground shadow-sm"
-            aria-hidden
-          >
-            ⚓
-          </span>
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Shipyard</h1>
-            <p className="text-sm text-muted-foreground">
-              Preview environments for every pull request.
-            </p>
-          </div>
-        </div>
+    <main className="grid min-h-dvh lg:grid-cols-[minmax(26rem,2fr)_3fr]">
+      <div className="px-4 py-6 sm:px-10 lg:py-10">
+        <Logo />
+        <div className="mt-16 max-w-sm lg:mt-[16vh]">
+          <h1 className="text-xl font-bold tracking-tight [font-stretch:108%]">
+            Sign in
+          </h1>
+          <p className="mt-1.5 text-mid">
+            Every pull request gets its own live environment, and it is torn
+            down when you&apos;re done.
+          </p>
+          <Button asChild className="mt-6 w-full">
+            <a href={api.githubAuthUrl()}>Sign in with GitHub</a>
+          </Button>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Sign in</CardTitle>
-            <CardDescription>
-              {DEV_AUTH_ENABLED
-                ? "Continue with GitHub, or use a seeded dev account."
-                : "Continue with GitHub to access your dashboard."}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-5">
-            <Button asChild variant="outline" className="w-full">
-              <a href={api.githubAuthUrl()}>
-                <Github className="size-4" />
-                Sign in with GitHub
-              </a>
-            </Button>
-
-            {DEV_AUTH_ENABLED ? (
-              <>
-                <div className="flex items-center gap-3">
-                  <Separator className="flex-1" />
-                  <span className="text-xs uppercase tracking-wide text-muted-foreground">
-                    or dev login
-                  </span>
-                  <Separator className="flex-1" />
-                </div>
-
-                <form onSubmit={onSubmit} className="space-y-3">
-                  <div className="space-y-2">
-                    <Label htmlFor="email">Email</Label>
-                    <Input
-                      id="email"
-                      type="email"
-                      autoComplete="email"
-                      placeholder="you@example.com"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      required
-                    />
-                  </div>
-                  <Button
-                    type="submit"
-                    className="w-full"
-                    disabled={submitting}
-                  >
-                    {submitting ? (
-                      <Loader2 className="size-4 animate-spin" />
-                    ) : null}
-                    {submitting ? "Signing in…" : "Continue"}
-                  </Button>
-                </form>
-              </>
-            ) : null}
-          </CardContent>
           {DEV_AUTH_ENABLED ? (
-            <CardFooter className="flex-col items-start gap-2">
-              <p className="text-xs font-medium text-muted-foreground">
-                Demo accounts
-              </p>
-              <div className="flex flex-wrap gap-1.5">
+            <form
+              onSubmit={(e) => void onSubmit(e)}
+              className="mt-10 grid gap-4 border-t border-line pt-5"
+            >
+              <Field
+                label="Development sign-in"
+                htmlFor="email"
+                hint="No password. Only available in development."
+              >
+                <Input
+                  id="email"
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  aria-describedby="email-note"
+                  required
+                />
+              </Field>
+              <div className="flex flex-wrap gap-2">
                 {DEMO_ACCOUNTS.map((acct) => (
-                  <button
+                  <Button
                     key={acct.email}
-                    type="button"
+                    variant="outline"
+                    size="sm"
+                    aria-pressed={email === acct.email}
+                    className="aria-pressed:bg-ink aria-pressed:text-surface"
+                    title={acct.email}
                     onClick={() => setEmail(acct.email)}
-                    className="rounded-md border border-border bg-secondary/50 px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
                   >
-                    {acct.email}{" "}
-                    <span className="text-muted-foreground/70">
-                      · {acct.role}
-                    </span>
-                  </button>
+                    {acct.role}
+                  </Button>
                 ))}
               </div>
-            </CardFooter>
+              <Button type="submit" variant="outline" disabled={submitting}>
+                {submitting ? "Signing in" : "Sign in with email"}
+              </Button>
+            </form>
           ) : null}
-        </Card>
+        </div>
+      </div>
+
+      <div className="border-ink bg-water px-4 py-10 max-lg:border-t sm:px-10 lg:flex lg:items-center lg:border-l-4 lg:px-16">
+        <div className="w-full max-w-xl">
+          <h2 className="mb-5 text-lg font-bold">What the marks mean</h2>
+          <ul className="border-t border-ink/30">
+            {MARKS.map(({ mark, name, meaning }) => (
+              <li
+                key={mark}
+                className="grid grid-cols-[2rem_6rem_minmax(0,1fr)] items-center gap-x-4 border-b border-ink/30 py-4 max-sm:grid-cols-[2rem_minmax(0,1fr)]"
+              >
+                <StatusMark
+                  mark={mark}
+                  className="size-8 max-sm:row-span-2"
+                />
+                <span className="text-md font-bold">{name}</span>
+                <span>{meaning}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       </div>
     </main>
   );

@@ -13,6 +13,7 @@
 import useSWR, { type SWRConfiguration, type SWRResponse } from "swr";
 
 import { api, ApiError } from "./api";
+import { isInFlight } from "./berth";
 
 import type {
   ApiToken,
@@ -46,6 +47,24 @@ const baseConfig: SWRConfiguration = {
     !(err instanceof ApiError && err.isUnauthorized),
 };
 
+/** How often lists refetch while something in them is changing, and at rest. */
+const LIST_POLL_BUSY_MS = 3_000;
+const LIST_POLL_REST_MS = 30_000;
+
+/**
+ * Refetch a list often while any row is mid-build, mid-deploy, or being torn
+ * down, so its status moves on screen without a reload, and slowly otherwise,
+ * so a deployment started by a push shows up on its own. SWR pauses both while
+ * the tab is hidden.
+ */
+function listPollInterval(
+  list: ListResponse<{ status: string }> | undefined,
+): number {
+  return list?.data.some((row) => isInFlight(row.status))
+    ? LIST_POLL_BUSY_MS
+    : LIST_POLL_REST_MS;
+}
+
 /** Filters accepted by {@link usePreviews}. */
 export interface PreviewFilters {
   projectId?: string;
@@ -61,7 +80,7 @@ export function useMe(): SWRResponse<MeResponse, ApiError> {
   });
 }
 
-/** Paginated previews list (first page) with optional filters. */
+/** Paginated previews list (first page) with optional filters. Polls. */
 export function usePreviews(
   filters: PreviewFilters = {},
 ): SWRResponse<ListResponse<Preview>, ApiError> {
@@ -73,7 +92,7 @@ export function usePreviews(
         status: filters.status,
         limit: filters.limit,
       }),
-    baseConfig,
+    { ...baseConfig, refreshInterval: listPollInterval },
   );
 }
 
@@ -147,14 +166,14 @@ export function usePreviewDeployments(
   );
 }
 
-/** Paginated deployments list (first page) with optional status filter. */
+/** Paginated deployments list (first page) with optional status filter. Polls. */
 export function useDeployments(
   filters: { status?: DeploymentStatus; previewId?: string; limit?: number } = {},
 ): SWRResponse<ListResponse<Deployment>, ApiError> {
   return useSWR<ListResponse<Deployment>, ApiError>(
     ["deployments", filters.status ?? "", filters.previewId ?? "", filters.limit],
     () => api.listDeployments(filters),
-    baseConfig,
+    { ...baseConfig, refreshInterval: listPollInterval },
   );
 }
 

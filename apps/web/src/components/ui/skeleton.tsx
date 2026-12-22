@@ -1,21 +1,12 @@
 import { cn } from "@/lib/utils";
 
 /**
- * A pulsing placeholder block used while content loads.
- *
- * @param props - Standard div props plus `className` (set width/height there).
- * @returns The rendered skeleton element.
+ * A still placeholder block shown while content loads. It doesn't pulse: motion
+ * in this app always means a status changed.
  */
-function Skeleton({
+export function Skeleton({
   className,
   ...props
-}: React.HTMLAttributes<HTMLDivElement>) {
-  return (
-    <div
-      className={cn("animate-pulse rounded-md bg-muted", className)}
-      {...props}
-    />
-  );
+}: React.HTMLAttributes<HTMLDivElement>): React.JSX.Element {
+  return <div className={cn("bg-water", className)} {...props} />;
 }
-
-export { Skeleton };

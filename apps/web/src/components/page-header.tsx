@@ -1,45 +1,74 @@
+import Link from "next/link";
 import * as React from "react";
-
-import { cn } from "@/lib/utils";
 
 /** Props for {@link PageHeader}. */
 export interface PageHeaderProps {
-  /** The section heading. */
-  title: string;
-  /** Supporting description below the title. */
-  description?: string;
-  /** Optional actions rendered on the right (buttons, filters, etc.). */
+  /** The page title. */
+  title: React.ReactNode;
+  /** One quiet line: the totals or facts that matter on this page. */
+  summary?: React.ReactNode;
+  /** The list this page belongs to, shown as a link above the title. */
+  parent?: { href: string; label: string };
+  /** Controls aligned to the right (buttons, filters). */
   actions?: React.ReactNode;
-  /** Extra classes. */
-  className?: string;
 }
 
 /**
- * A consistent in-page section header: a title, optional description, and an
- * optional right-aligned action cluster. Wraps responsively on small screens.
+ * The top of every page: a title, one line of facts, and the page's controls.
+ * Controls drop under the title when there isn't room beside it.
  */
 export function PageHeader({
   title,
-  description,
+  summary,
+  parent,
   actions,
-  className,
 }: PageHeaderProps): React.JSX.Element {
   return (
-    <div
-      className={cn(
-        "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between",
-        className,
-      )}
-    >
-      <div className="space-y-1">
-        <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
-        {description ? (
-          <p className="text-sm text-muted-foreground">{description}</p>
+    <div className="mb-6">
+      {parent ? (
+        <Link
+          href={parent.href}
+          className="mb-2 inline-flex min-h-6 items-center underline decoration-mid underline-offset-4 hover:decoration-2 coarse:min-h-11"
+        >
+          {parent.label}
+        </Link>
+      ) : null}
+      <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
+        <div className="min-w-0 max-w-full flex-1 basis-80">
+          <h1 className="text-balance break-words text-xl font-bold tracking-tight [font-stretch:108%]">
+            {title}
+          </h1>
+          {summary ? <div className="mt-1.5 text-mid">{summary}</div> : null}
+        </div>
+        {actions ? (
+          <div className="flex max-w-full flex-wrap items-center gap-2">
+            {actions}
+          </div>
         ) : null}
       </div>
-      {actions ? (
-        <div className="flex flex-wrap items-center gap-2">{actions}</div>
-      ) : null}
+    </div>
+  );
+}
+
+/** A section heading with optional guidance and controls. */
+export function SectionHeader({
+  title,
+  description,
+  actions,
+}: {
+  title: React.ReactNode;
+  description?: React.ReactNode;
+  actions?: React.ReactNode;
+}): React.JSX.Element {
+  return (
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+      <div className="min-w-0">
+        <h2 className="text-lg font-bold">{title}</h2>
+        {description ? (
+          <p className="mt-1 max-w-prose text-mid">{description}</p>
+        ) : null}
+      </div>
+      {actions}
     </div>
   );
 }

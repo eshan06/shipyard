@@ -7,29 +7,27 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 
 /**
- * A button that toggles between light and dark theme.
- *
- * Renders a sun/moon icon that cross-fades on theme change. Guards against
- * hydration mismatch by only reading the resolved theme after mount.
+ * Switches between the light and dark theme. The icon and name describe the
+ * theme you would switch to. Both icons are rendered and one is hidden by CSS,
+ * so the server and client markup match before the stored theme is known.
  */
 export function ThemeToggle(): React.JSX.Element {
   const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = React.useState(false);
-
   React.useEffect(() => setMounted(true), []);
-
   const isDark = mounted && resolvedTheme === "dark";
+  const label = isDark ? "Switch to light theme" : "Switch to dark theme";
 
   return (
     <Button
-      variant="ghost"
+      variant="quiet"
       size="icon"
-      aria-label="Toggle theme"
+      aria-label={label}
+      title={label}
       onClick={() => setTheme(isDark ? "light" : "dark")}
     >
-      <Sun className="size-5 rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
-      <Moon className="absolute size-5 rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
-      <span className="sr-only">Toggle theme</span>
+      <Moon aria-hidden className="dark:hidden" />
+      <Sun aria-hidden className="hidden dark:block" />
     </Button>
   );
 }

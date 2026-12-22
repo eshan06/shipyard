@@ -1,28 +1,25 @@
 "use client";
 
-import {
-  CircleDollarSign,
-  KeyRound,
-  Layers,
-  Plus,
-  RefreshCw,
-  Search,
-  type LucideIcon,
-} from "lucide-react";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
+import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 
 import { NAV_ITEMS } from "@/components/layout/nav";
+import { Status } from "@/components/status";
 import { usePreviews } from "@/lib/hooks";
+import { cn } from "@/lib/utils";
 
+/** One thing the palette can take you to. */
 interface CmdItem {
   id: string;
   name: string;
-  desc: string;
-  icon: LucideIcon;
+  /** Extra text matched by the search and shown beside the name. */
+  detail: string;
   to: string;
-  group: "Navigation" | "Actions" | "Previews";
-  hint: string;
+  group: "Previews" | "Pages" | "Tasks";
+  /** A preview's status, shown at the end of its row. */
+  status?: string;
 }
 
 interface CommandPaletteContextValue {
@@ -39,100 +36,90 @@ export function useCommandPalette(): CommandPaletteContextValue {
   return ctx;
 }
 
-const ACTIONS: readonly CmdItem[] = [
-  {
-    id: "new-preview",
-    name: "New preview",
-    desc: "Spin up a preview env",
-    icon: Plus,
-    to: "/previews",
-    group: "Actions",
-    hint: "→",
-  },
+const PAGES: readonly CmdItem[] = NAV_ITEMS.map((n) => ({
+  id: `page-${n.href}`,
+  name: n.label,
+  detail: "",
+  to: n.href,
+  group: "Pages",
+}));
+
+const TASKS: readonly CmdItem[] = [
   {
     id: "retry",
-    name: "Retry failed builds",
-    desc: "Re-run failed container builds",
-    icon: RefreshCw,
+    name: "Retry a failed build",
+    detail: "Builds",
     to: "/builds",
-    group: "Actions",
-    hint: "→",
+    group: "Tasks",
   },
   {
     id: "tokens",
-    name: "Create API token",
-    desc: "Programmatic access",
-    icon: KeyRound,
+    name: "Create an API token",
+    detail: "Settings",
     to: "/settings/team",
-    group: "Actions",
-    hint: "→",
+    group: "Tasks",
   },
   {
     id: "costs",
-    name: "View this month's spend",
-    desc: "Billing overview",
-    icon: CircleDollarSign,
+    name: "Check this month's spend",
+    detail: "Costs",
     to: "/costs",
-    group: "Actions",
-    hint: "→",
+    group: "Tasks",
   },
 ];
 
+/** How many previews to list before anything is typed. */
+const PREVIEWS_SHOWN = 6;
+
+/** The palette's search field and results. Focus stays in the field. */
 function Palette({ onClose }: { onClose: () => void }): React.JSX.Element {
   const router = useRouter();
-  const inputRef = React.useRef<HTMLInputElement>(null);
+  const listRef = React.useRef<HTMLDivElement>(null);
   const [q, setQ] = React.useState("");
   const [sel, setSel] = React.useState(0);
-  const previews = usePreviews({ limit: 6 });
+  const previews = usePreviews({ limit: 100 });
 
-  React.useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
-  React.useEffect(() => {
-    setSel(0);
-  }, [q]);
-
-  const navItems: CmdItem[] = NAV_ITEMS.map((n) => ({
-    id: `nav-${n.href}`,
-    name: n.label,
-    desc: `Go to ${n.label}`,
-    icon: n.icon,
-    to: n.href,
-    group: "Navigation",
-    hint: "↵",
+  const needle = q.trim().toLowerCase();
+  const previewItems: CmdItem[] = (previews.data?.data ?? []).map((p) => ({
+    id: `preview-${p.id}`,
+    name: p.pullRequest
+      ? `${p.pullRequest.number} ${p.pullRequest.title}`
+      : p.name,
+    detail: p.project.name,
+    to: `/previews/${p.id}`,
+    group: "Previews",
+    status: p.status,
   }));
-  const previewItems: CmdItem[] = (previews.data?.data ?? [])
-    .slice(0, 6)
-    .map((p) => ({
-      id: `pv-${p.id}`,
-      name: `PR #${p.pullRequest?.number ?? "—"} ${p.slug}`,
-      desc: `${p.project.name} · ${p.statusDisplay.label}`,
-      icon: Layers,
-      to: `/previews/${p.id}`,
-      group: "Previews",
-      hint: "→",
-    }));
-
-  const all = [...navItems, ...ACTIONS, ...previewItems];
-  const ql = q.trim().toLowerCase();
-  const filtered = ql
-    ? all.filter((i) => (i.name + i.desc).toLowerCase().includes(ql))
-    : all;
-  const groups = (["Navigation", "Actions", "Previews"] as const)
-    .map((label) => ({ label, items: filtered.filter((i) => i.group === label) }))
-    .filter((g) => g.items.length);
-  const flat = groups.flatMap((g) => g.items);
-
-  const choose = React.useCallback(
-    (item: CmdItem | undefined) => {
-      if (!item) return;
-      router.push(item.to);
-      onClose();
+  const matches = (i: CmdItem): boolean =>
+    `${i.name} ${i.detail}`.toLowerCase().includes(needle);
+  const groups = [
+    {
+      label: "Previews",
+      items: needle
+        ? previewItems.filter(matches)
+        : previewItems.slice(0, PREVIEWS_SHOWN),
     },
-    [router, onClose],
-  );
+    { label: "Pages", items: PAGES.filter(matches) },
+    { label: "Tasks", items: TASKS.filter(matches) },
+  ].filter((g) => g.items.length > 0);
+  const flat = groups.flatMap((g) => g.items);
+  const active = flat[Math.min(sel, flat.length - 1)];
 
-  function onKey(e: React.KeyboardEvent): void {
+  // Keep the chosen row in view while arrowing through a long list.
+  React.useEffect(() => {
+    listRef.current
+      ?.querySelector('[aria-selected="true"]')
+      ?.scrollIntoView({ block: "nearest" });
+  }, [active?.id]);
+
+  const choose = (item: CmdItem | undefined): void => {
+    if (!item) return;
+    router.push(item.to);
+    onClose();
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent): void => {
+    if (e.nativeEvent.isComposing) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
       setSel((s) => Math.min(s + 1, flat.length - 1));
@@ -141,74 +128,92 @@ function Palette({ onClose }: { onClose: () => void }): React.JSX.Element {
       setSel((s) => Math.max(s - 1, 0));
     } else if (e.key === "Enter") {
       e.preventDefault();
-      choose(flat[sel]);
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      onClose();
+      choose(active);
     }
-  }
+  };
 
-  let idx = -1;
   return (
-    <div
-      className="overlay"
-      onMouseDown={(e) => {
-        if ((e.target as HTMLElement).classList.contains("overlay")) onClose();
-      }}
-    >
-      <div className="cmd" onKeyDown={onKey}>
-        <div className="cmd-input">
-          <Search size={18} />
-          <input
-            ref={inputRef}
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search pages, previews, actions…"
-          />
-          <span className="esc">ESC</span>
-        </div>
-        <div className="cmd-list">
-          {flat.length === 0 ? (
-            <div className="empty" style={{ padding: "36px 0" }}>
-              No results for &ldquo;{q}&rdquo;.
-            </div>
-          ) : null}
-          {groups.map((g) => (
-            <div key={g.label}>
-              <div className="cmd-grp">{g.label}</div>
-              {g.items.map((item) => {
-                idx += 1;
-                const myIdx = idx;
-                const Icon = item.icon;
-                return (
-                  <div
-                    key={item.id}
-                    className={`cmd-item${myIdx === sel ? " sel" : ""}`}
-                    onMouseEnter={() => setSel(myIdx)}
-                    onClick={() => choose(item)}
-                  >
-                    <span className="ci-ic">
-                      <Icon size={15} />
-                    </span>
-                    <div style={{ minWidth: 0 }}>
-                      <div className="ci-name">{item.name}</div>
-                      <div className="ci-desc">{item.desc}</div>
-                    </div>
-                    <span className="ci-key">{item.hint}</span>
-                  </div>
-                );
-              })}
-            </div>
-          ))}
-        </div>
+    <>
+      <div className="flex items-center gap-3 border-b border-ink px-4">
+        <Search aria-hidden className="size-4 shrink-0 text-mid" />
+        <input
+          autoFocus
+          type="search"
+          role="combobox"
+          aria-label="Search previews, pages, and tasks"
+          aria-expanded
+          aria-controls="palette-list"
+          aria-activedescendant={active ? `palette-${active.id}` : undefined}
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="Search previews, pages, and tasks"
+          value={q}
+          onChange={(e) => {
+            setQ(e.target.value);
+            setSel(0);
+          }}
+          onKeyDown={onKeyDown}
+          className="h-12 w-full bg-transparent text-md outline-none placeholder:text-mid"
+        />
       </div>
-    </div>
+      <div
+        ref={listRef}
+        id="palette-list"
+        role="listbox"
+        aria-label="Results"
+        className="scroll-quiet max-h-[min(26rem,60dvh)] overflow-y-auto pb-2"
+      >
+        {flat.length === 0 ? (
+          <p className="px-4 py-6 text-mid">Nothing matches “{q.trim()}”.</p>
+        ) : null}
+        {groups.map((g) => (
+          <div key={g.label} role="group" aria-label={g.label}>
+            <p aria-hidden className="px-4 pb-1 pt-3 text-sm text-mid">
+              {g.label}
+            </p>
+            {g.items.map((item) => {
+              const selected = item.id === active?.id;
+              return (
+                <div
+                  key={item.id}
+                  id={`palette-${item.id}`}
+                  role="option"
+                  aria-selected={selected}
+                  onPointerMove={() => setSel(flat.indexOf(item))}
+                  onClick={() => choose(item)}
+                  className={cn(
+                    "flex min-h-10 cursor-pointer items-center gap-3 px-4 py-1.5 coarse:min-h-11",
+                    selected && "bg-water",
+                  )}
+                >
+                  <span className="min-w-0 truncate font-medium">
+                    {item.name}
+                  </span>
+                  {item.detail ? (
+                    <span className="hidden shrink-0 text-sm text-mid sm:inline">
+                      {item.detail}
+                    </span>
+                  ) : null}
+                  {item.status ? (
+                    <Status
+                      status={item.status}
+                      kind="preview"
+                      className="ml-auto text-sm"
+                    />
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </>
   );
 }
 
 /**
- * Provides the global ⌘K command palette: a keyboard listener (⌘/Ctrl-K
- * toggles, Esc closes) and an imperative `open()` for the topbar search bar.
+ * Provides the global command palette: Ctrl/Cmd-K toggles it, Escape closes it,
+ * and `open()` is available to the top bar's search button.
  */
 export function CommandPaletteProvider({
   children,
@@ -222,8 +227,6 @@ export function CommandPaletteProvider({
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setOpen((o) => !o);
-      } else if (e.key === "Escape") {
-        setOpen(false);
       }
     }
     window.addEventListener("keydown", onKey);
@@ -235,7 +238,20 @@ export function CommandPaletteProvider({
   return (
     <CommandPaletteContext.Provider value={value}>
       {children}
-      {open ? <Palette onClose={() => setOpen(false)} /> : null}
+      <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
+        <DialogPrimitive.Portal>
+          <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-pitch/60" />
+          <DialogPrimitive.Content
+            aria-describedby={undefined}
+            className="fixed left-1/2 top-[12dvh] z-50 w-[calc(100%-1.5rem)] max-w-2xl -translate-x-1/2 border border-ink bg-surface text-ink outline-none"
+          >
+            <DialogPrimitive.Title className="sr-only">
+              Search
+            </DialogPrimitive.Title>
+            <Palette onClose={() => setOpen(false)} />
+          </DialogPrimitive.Content>
+        </DialogPrimitive.Portal>
+      </DialogPrimitive.Root>
     </CommandPaletteContext.Provider>
   );
 }

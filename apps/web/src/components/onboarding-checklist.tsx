@@ -1,11 +1,11 @@
 "use client";
 
-import { ArrowRight, CheckCircle2, Circle, Rocket, X } from "lucide-react";
+import { Check } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 
+import { SectionHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ANALYTICS_EVENTS, trackEvent } from "@/lib/analytics";
 import {
   useMe,
@@ -24,32 +24,26 @@ import { cn } from "@/lib/utils";
 /** localStorage key: the checklist was permanently dismissed. */
 const DISMISS_KEY = "shipyard.onboarding.dismissed";
 
-/** A single checklist row. */
+/** A single checklist row: ticked off, or with a link to do it. */
 function StepRow({ step }: { step: OnboardingStep }): React.JSX.Element {
   return (
-    <li className="flex items-start gap-3 py-3">
-      {step.done ? (
-        <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-success" />
-      ) : (
-        <Circle className="mt-0.5 size-5 shrink-0 text-muted-foreground/50" />
-      )}
-      <div className="min-w-0 flex-1">
-        <p
-          className={cn(
-            "text-sm font-medium",
-            step.done && "text-muted-foreground line-through",
-          )}
-        >
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line py-3">
+      <span
+        aria-hidden
+        className="grid size-5 shrink-0 place-items-center border border-ink"
+      >
+        {step.done ? <Check className="size-4" /> : null}
+      </span>
+      <div className="min-w-0 flex-1 basis-60">
+        <p className={cn("font-semibold", step.done && "text-mid")}>
           {step.title}
+          {step.done ? <span className="sr-only">, done</span> : null}
         </p>
-        <p className="text-xs text-muted-foreground">{step.description}</p>
+        <p className="text-mid">{step.description}</p>
       </div>
       {!step.done ? (
-        <Button asChild variant="outline" size="sm" className="shrink-0">
-          <Link href={step.href}>
-            {step.cta}
-            <ArrowRight className="size-3.5" />
-          </Link>
+        <Button asChild variant="outline">
+          <Link href={step.href}>{step.cta}</Link>
         </Button>
       ) : null}
     </li>
@@ -57,7 +51,7 @@ function StepRow({ step }: { step: OnboardingStep }): React.JSX.Element {
 }
 
 /**
- * First-run onboarding checklist shown on the Overview page. Derives each step's
+ * First-run onboarding checklist shown on the Overview page while it is empty. Derives each step's
  * completion from live account data (projects, previews, secrets, API tokens),
  * shows progress, and can be permanently dismissed. Renders nothing once every
  * step is complete or after dismissal, so it never nags established teams.
@@ -166,46 +160,21 @@ export function OnboardingChecklist(): React.JSX.Element | null {
   if (progress.complete) return null;
 
   return (
-    <Card className="border-primary/30 bg-primary/[0.03]">
-      <CardHeader className="flex-row items-start justify-between gap-4 space-y-0">
-        <div className="flex items-center gap-2">
-          <Rocket className="size-5 text-primary" />
-          <CardTitle>Get started with Shipyard</CardTitle>
-        </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="-mr-2 -mt-1 size-7 text-muted-foreground"
-          onClick={dismiss}
-          aria-label="Dismiss onboarding checklist"
-        >
-          <X className="size-4" />
-        </Button>
-      </CardHeader>
-      <CardContent>
-        <div className="mb-4 flex items-center gap-3">
-          <div
-            className="h-2 flex-1 overflow-hidden rounded-full bg-muted"
-            role="progressbar"
-            aria-valuenow={progress.done}
-            aria-valuemin={0}
-            aria-valuemax={progress.total}
-          >
-            <div
-              className="h-full rounded-full bg-primary transition-all"
-              style={{ width: `${progress.percent}%` }}
-            />
-          </div>
-          <span className="shrink-0 text-xs font-medium text-muted-foreground">
-            {progress.done} of {progress.total}
-          </span>
-        </div>
-        <ul className="divide-y divide-border/60">
-          {steps.map((step) => (
-            <StepRow key={step.key} step={step} />
-          ))}
-        </ul>
-      </CardContent>
-    </Card>
+    <section className="mt-12 max-w-3xl">
+      <SectionHeader
+        title="Set up Shipyard"
+        description={`${progress.done} of ${progress.total} steps done.`}
+        actions={
+          <Button variant="quiet" onClick={dismiss}>
+            Hide this list
+          </Button>
+        }
+      />
+      <ul className="border-t border-ink">
+        {steps.map((step) => (
+          <StepRow key={step.key} step={step} />
+        ))}
+      </ul>
+    </section>
   );
 }

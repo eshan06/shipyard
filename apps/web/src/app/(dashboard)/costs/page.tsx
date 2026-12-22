@@ -1,321 +1,316 @@
 "use client";
 
-import {
-  Activity,
-  CircleDollarSign,
-  Folder,
-  TrendingUp,
-  Users,
-} from "lucide-react";
 import * as React from "react";
 
-import { AreaChart, HBars, StatCard } from "@/components/sy";
+import bars from "@/components/berth-chart.module.css";
+import { PageHeader, SectionHeader } from "@/components/page-header";
+import { RowLink } from "@/components/row-link";
+import { EmptyState, ErrorState, LoadingRows } from "@/components/states";
+import { StatusMark } from "@/components/status";
+import { Table, Td, Th, Tr } from "@/components/ui/table";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { useCostSummary } from "@/lib/hooks";
-import { absoluteTime } from "@/lib/time";
-import { formatUsd } from "@/lib/utils";
+import { periodName, utcDays } from "@/lib/time";
+import { cn, formatUsd } from "@/lib/utils";
 
 import type { CostSummary } from "@/lib/api-types";
 
-/**
- * Format a `YYYY-MM-DD` day key as a compact `Mon D` axis label (e.g. `Jun 3`).
- * The {@link AreaChart} strips a leading `Jun ` to render just the day number,
- * matching the design's terse axis.
- */
-function dayLabel(date: string): string {
-  const parsed = new Date(`${date}T00:00:00Z`);
-  if (Number.isNaN(parsed.getTime())) return date;
-  return parsed.toLocaleDateString(undefined, {
+/** Billing days are UTC, so they are always formatted in UTC. */
+function utcDay(time: number | string): string {
+  return new Date(time).toLocaleDateString(undefined, {
     month: "short",
     day: "numeric",
     timeZone: "UTC",
   });
 }
 
-/** A single per-team budget row with a usage bar and healthy/over caption. */
-function TeamBudget({
+/** How far through the billing period we are, or null once it is over. */
+function periodProgress(summary: CostSummary): number | null {
+  const start = new Date(summary.periodStart).getTime();
+  const end = new Date(summary.periodEnd).getTime();
+  const progress = (Date.now() - start) / (end - start);
+  return progress >= 1 ? null : Math.max(0, progress);
+}
+
+/**
+ * A team's spend against its budget. The bar is the whole budget, and a marker
+ * shows how much of the month has passed, so being ahead or behind is visible.
+ * A period that is already over has no marker.
+ */
+function Budget({
   team,
+  progress,
+  named,
 }: {
   team: CostSummary["teams"][number];
+  progress: number | null;
+  /** Show the team's name (when there is more than one). */
+  named: boolean;
 }): React.JSX.Element {
-  const frac = team.budgetUsedFraction ?? 0;
-  const pct = Math.min(100, Math.max(0, frac * 100));
-  const remaining =
-    team.budgetUsdMonthly != null
-      ? Math.max(0, team.budgetUsdMonthly - team.spendUsd)
-      : null;
-
+  const budget = team.budgetUsdMonthly;
+  const name = named ? <h3 className="font-semibold">{team.teamName}</h3> : null;
+  if (budget == null || budget <= 0) {
+    return (
+      <div>
+        {name}
+        <p className="text-mid">
+          {formatUsd(team.spendUsd)} spent. No monthly budget is set.
+        </p>
+      </div>
+    );
+  }
+  const used = team.spendUsd / budget;
+  // Past the budget, the bar grows to the spend and the excess is hatched.
+  const scale = Math.max(1, used);
+  const percent = (n: number): string => `${Math.round(n * 100)}%`;
   return (
-    <div className="bud" style={{ marginBottom: 16 }}>
-      <div className="bud-head">
-        <span className="bud-name">{team.teamName}</span>
-        <span className="bud-val">
-          <b>{formatUsd(team.spendUsd)}</b>
-          {team.budgetUsdMonthly != null
-            ? ` / ${formatUsd(team.budgetUsdMonthly)}`
-            : " (no budget)"}
+    <div>
+      {name}
+      <p className="flex flex-wrap items-baseline gap-x-3">
+        <span className="text-xl font-bold tracking-tight">
+          {formatUsd(team.spendUsd)}
         </span>
-      </div>
-      <div className="bud-track">
-        <div
-          className="bud-fill"
-          style={{
-            width: `${pct}%`,
-            ...(team.overBudget
-              ? { background: "var(--red)" }
-              : {}),
-          }}
-        />
-      </div>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          marginTop: 7,
-        }}
-      >
-        <span
-          className="mono"
-          style={{
-            fontSize: 10.5,
-            color: team.overBudget ? "var(--red)" : "var(--green)",
-          }}
-        >
-          {team.budgetUsdMonthly != null
-            ? `${pct.toFixed(1)}% used · ${team.overBudget ? "over" : "healthy"}`
-            : "no budget set"}
+        <span>
+          of a {formatUsd(budget, 0)} budget, {percent(used)} used
         </span>
-        {remaining != null ? (
-          <span
-            className="mono"
-            style={{ fontSize: 10.5, color: "var(--tx-faint)" }}
-          >
-            {formatUsd(remaining)} remaining
+        {team.overBudget ? (
+          <span className="flex items-center gap-2 font-semibold text-oxide">
+            <StatusMark mark="failed" />
+            Over budget
           </span>
+        ) : null}
+      </p>
+      <div className={cn("relative mt-3", progress !== null && "pb-6")}>
+        <div className="flex h-7 border border-ink bg-surface">
+          <span
+            className="bg-hull"
+            style={{ width: `${(Math.min(1, used) / scale) * 100}%` }}
+          />
+          {used > 1 ? (
+            <span
+              className={bars.failed}
+              style={{ width: `${((used - 1) / scale) * 100}%` }}
+            />
+          ) : null}
+        </div>
+        {progress !== null ? (
+          <>
+            <span
+              aria-hidden
+              className="absolute -top-1 h-9 w-0.5 bg-ink outline outline-1 outline-surface"
+              style={{ left: `${(progress / scale) * 100}%` }}
+            />
+            <span
+              className={cn(
+                "absolute bottom-0 whitespace-nowrap text-sm text-mid",
+                progress / scale > 0.5 ? "-translate-x-full" : "",
+              )}
+              style={{ left: `${(progress / scale) * 100}%` }}
+            >
+              {percent(progress)} of the month gone
+            </span>
+          </>
         ) : null}
       </div>
     </div>
   );
 }
 
+/** A round axis maximum just above the largest value, with its half. */
+function niceMax(value: number): number {
+  const magnitude = 10 ** Math.floor(Math.log10(Math.max(value, 0.01)));
+  const step = [1, 2, 4, 5, 10].find((s) => s * magnitude >= value) ?? 10;
+  return step * magnitude;
+}
+
+/** Spend per day over the billing period, with the days still to come left open. */
+function DailySpend({ summary }: { summary: CostSummary }): React.JSX.Element {
+  const start = new Date(summary.periodStart).getTime();
+  const end = new Date(summary.periodEnd).getTime();
+  const spend = new Map(summary.byDay.map((d) => [d.date, d.estimatedUsd]));
+  const days = utcDays(start, end).map((at) => {
+    const date = new Date(at).toISOString().slice(0, 10);
+    return { at, date, usd: spend.get(date) };
+  });
+  const max = niceMax(Math.max(...summary.byDay.map((d) => d.estimatedUsd)));
+  const top = summary.byDay.reduce((a, b) =>
+    b.estimatedUsd > a.estimatedUsd ? b : a,
+  );
+  const digits = max < 10 ? 2 : 0;
+
+  return (
+    <figure>
+      <figcaption className="mb-4 text-mid">
+        The most in one day was {formatUsd(top.estimatedUsd)} on{" "}
+        {utcDay(top.date)}.
+      </figcaption>
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3">
+        <div
+          aria-hidden
+          className="relative w-9 text-right text-xs text-mid"
+        >
+          <span className="absolute right-0 top-0 -translate-y-1/2">
+            {formatUsd(max, digits)}
+          </span>
+          <span className="absolute right-0 top-1/2 -translate-y-1/2">
+            {formatUsd(max / 2, max / 2 < 10 && max / 2 !== Math.round(max / 2) ? 2 : digits)}
+          </span>
+        </div>
+        <div className="relative h-52 border-b border-ink">
+          <span className="absolute inset-x-0 top-0 h-px bg-line" />
+          <span className="absolute inset-x-0 top-1/2 h-px bg-line" />
+          <ul className="absolute inset-0 flex">
+            {days.map((d) => (
+              <Tooltip key={d.date}>
+                <TooltipTrigger asChild>
+                  <li className="flex h-full min-w-0 flex-1 items-end px-px hover:bg-water sm:px-0.5">
+                    <span
+                      className="block w-full bg-hull"
+                      style={{ height: `${((d.usd ?? 0) / max) * 100}%` }}
+                    />
+                    <span className="sr-only">
+                      {utcDay(d.at)}:{" "}
+                      {d.usd == null ? "nothing recorded" : formatUsd(d.usd)}
+                    </span>
+                  </li>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p className="font-semibold">
+                    {d.usd == null ? "Nothing recorded" : formatUsd(d.usd)}
+                  </p>
+                  <p>{utcDay(d.at)}</p>
+                </TooltipContent>
+              </Tooltip>
+            ))}
+          </ul>
+        </div>
+        <span />
+        <div aria-hidden className="flex pt-1.5 text-xs text-mid">
+          {days.map((d, i) => (
+            <span
+              key={d.date}
+              className="min-w-0 flex-1 whitespace-nowrap px-px sm:px-0.5"
+            >
+              {i % 7 === 0 ? utcDay(d.at) : ""}
+            </span>
+          ))}
+        </div>
+      </div>
+    </figure>
+  );
+}
+
+/** Which projects the money went to, largest first. */
+function ProjectSpend({ summary }: { summary: CostSummary }): React.JSX.Element {
+  const rows = [...summary.byProject].sort(
+    (a, b) => b.estimatedUsd - a.estimatedUsd,
+  );
+  const largest = Math.max(0.01, ...rows.map((p) => p.estimatedUsd));
+  return (
+    <Table>
+      <thead>
+        <tr>
+          <Th>Project</Th>
+          <Th className="w-2/5 max-sm:hidden">
+            <span className="sr-only">Compared</span>
+          </Th>
+          <Th className="text-right">Share</Th>
+          <Th className="text-right">Estimated</Th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((p) => (
+          <Tr key={p.projectId} interactive>
+            <Td>
+              <RowLink href={`/projects/${p.projectId}`} className="font-medium">
+                {p.projectName}
+              </RowLink>
+            </Td>
+            <Td aria-hidden className="max-sm:hidden">
+              <span
+                className="block h-2 bg-hull"
+                style={{ width: `${(p.estimatedUsd / largest) * 100}%` }}
+              />
+            </Td>
+            <Td className="text-right text-mid">
+              {summary.totalUsd > 0
+                ? `${Math.round((p.estimatedUsd / summary.totalUsd) * 100)}%`
+                : ""}
+            </Td>
+            <Td className="text-right">{formatUsd(p.estimatedUsd)}</Td>
+          </Tr>
+        ))}
+      </tbody>
+    </Table>
+  );
+}
+
 /**
- * The Costs page: a usage + spend overview for the current billing month in the
- * "engineering terminal" design language. Headline stats (total spend, projects
- * with spend, teams over budget), a hand-built SVG spend-over-time area chart, a
- * spend-by-project bar list, per-team budget bars, and a per-project spend table
- * — all from real {@link useCostSummary} data. Renders loading, empty, and error
- * states.
+ * The Costs page: the period's estimated spend against the budget, day by day,
+ * and by project.
  */
 export default function CostsPage(): React.JSX.Element {
   const costs = useCostSummary();
   const summary = costs.data;
 
   return (
-    <div className="page fade-in">
-      <div className="phead">
-        <div className="phead-l">
-          <h1 className="ptitle">Costs</h1>
-          <p className="psub">
-            Estimated compute spend for the current billing month.
-          </p>
-        </div>
-        {summary ? (
-          <div className="phead-r">
-            <span className="daterange">
-              {absoluteTime(summary.periodStart)} →{" "}
-              {absoluteTime(summary.periodEnd)}
-            </span>
-          </div>
-        ) : null}
-      </div>
-
-      {costs.isLoading ? (
-        <div className="empty">Loading cost summary…</div>
-      ) : costs.error ? (
-        <div className="empty">Failed to load costs — {costs.error.message}</div>
-      ) : !summary ? (
-        <div className="empty">No cost data yet.</div>
-      ) : (
-        <CostsBody summary={summary} />
-      )}
-    </div>
-  );
-}
-
-/** The populated Costs view, given a resolved {@link CostSummary}. */
-function CostsBody({ summary }: { summary: CostSummary }): React.JSX.Element {
-  const spendSeries = summary.byDay.map((d) => ({
-    d: dayLabel(d.date),
-    v: d.estimatedUsd,
-  }));
-  const projectsWithSpend = summary.byProject.filter(
-    (p) => p.estimatedUsd > 0,
-  ).length;
-  const overBudget = summary.teams.filter((t) => t.overBudget).length;
-  const spendByProject = summary.byProject.map((p, i) => ({
-    name: p.projectName,
-    v: p.estimatedUsd,
-    color: i === 0 ? "var(--acc)" : "var(--teal)",
-  }));
-
-  return (
     <>
-      <div className="grid cols-3" style={{ marginBottom: 18 }}>
-        <StatCard
-          label="Total spend"
-          value={formatUsd(summary.totalUsd)}
-          icon={CircleDollarSign}
-          iconTone="acc"
-          sub="month to date"
-          spark={summary.byDay.map((d) => d.estimatedUsd)}
-          sparkColor="var(--acc)"
+      <PageHeader
+        title="Costs"
+        summary={
+          summary
+            ? `Estimated from usage, ${utcDay(summary.periodStart)} to ${utcDay(new Date(summary.periodEnd).getTime() - 1)}.`
+            : null
+        }
+      />
+      {costs.error && !summary ? (
+        <ErrorState
+          title="Couldn't load costs"
+          description={costs.error.message}
+          onRetry={() => void costs.mutate()}
         />
-        <StatCard
-          label="Projects with spend"
-          value={projectsWithSpend}
-          icon={Folder}
-          sub={`of ${summary.byProject.length} active`}
-        />
-        <StatCard
-          label="Teams over budget"
-          value={overBudget}
-          icon={Users}
-          iconTone={overBudget === 0 ? "green" : undefined}
-          sub={
-            overBudget === 0
-              ? "ok"
-              : `${summary.teams.length} ${summary.teams.length === 1 ? "team" : "teams"} total`
-          }
-        />
-      </div>
-
-      <div
-        className="two-col"
-        style={{ gridTemplateColumns: "1.25fr 1fr", marginBottom: 18 }}
-      >
-        <div className="panel">
-          <div className="panel-head">
-            <span className="panel-title">
-              <TrendingUp size={16} />
-              Spend over time
-            </span>
-            <span
-              className="panel-act mono"
-              style={{ fontSize: 11, color: "var(--tx-dim)" }}
-            >
-              USD / day
-            </span>
-          </div>
-          <div style={{ padding: "18px 18px 12px" }}>
-            {spendSeries.length === 0 ? (
-              <div className="empty">No daily spend recorded yet.</div>
+      ) : !summary ? (
+        <LoadingRows label="Loading costs" />
+      ) : (
+        <div className="grid gap-12">
+          <section aria-label="Budget" className="grid gap-8">
+            {summary.teams.map((team) => (
+              <Budget
+                key={team.teamId}
+                team={team}
+                progress={periodProgress(summary)}
+                named={summary.teams.length > 1}
+              />
+            ))}
+          </section>
+          <section>
+            <SectionHeader title="By day" />
+            {summary.byDay.length > 0 ? (
+              <DailySpend summary={summary} />
             ) : (
-              <AreaChart series={spendSeries} color="var(--acc)" height={230} />
+              <EmptyState
+                title={`No spend ${periodName(summary)}`}
+                description="Usage is priced while previews run."
+              />
             )}
-          </div>
-        </div>
-
-        <div className="panel">
-          <div className="panel-head">
-            <span className="panel-title">
-              <Activity size={16} />
-              Spend by project
-            </span>
-            <span
-              className="panel-act mono"
-              style={{ fontSize: 11, color: "var(--tx-dim)" }}
-            >
-              top this month
-            </span>
-          </div>
-          <div style={{ padding: "26px 20px" }}>
-            {spendByProject.length === 0 ? (
-              <div className="empty">No project spend recorded yet.</div>
+          </section>
+          <section>
+            <SectionHeader title="By project" />
+            {summary.byProject.length > 0 ? (
+              <ProjectSpend summary={summary} />
             ) : (
-              <>
-                <HBars data={spendByProject} />
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    marginTop: 14,
-                    paddingTop: 14,
-                    borderTop: "1px solid var(--line-soft)",
-                  }}
-                >
-                  <span style={{ color: "var(--tx-dim)", fontSize: 12 }}>
-                    Total across projects
-                  </span>
-                  <span
-                    className="mono"
-                    style={{ fontSize: 13, fontWeight: 600 }}
-                  >
-                    {formatUsd(summary.totalUsd)}
-                  </span>
-                </div>
-              </>
+              <EmptyState
+                title={`No project has spent anything ${periodName(summary)}`}
+                description="Usage is priced while previews run."
+              />
             )}
-          </div>
+          </section>
         </div>
-      </div>
-
-      <div className="panel" style={{ marginBottom: 18 }}>
-        <div className="panel-head">
-          <span className="panel-title">
-            <Users size={16} />
-            Team budgets
-          </span>
-          <span
-            className="panel-act mono"
-            style={{ fontSize: 11, color: "var(--tx-dim)" }}
-          >
-            monthly
-          </span>
-        </div>
-        <div style={{ padding: "18px 20px" }}>
-          {summary.teams.length === 0 ? (
-            <div className="empty">No teams to show.</div>
-          ) : (
-            summary.teams.map((team) => (
-              <TeamBudget key={team.teamId} team={team} />
-            ))
-          )}
-        </div>
-      </div>
-
-      <div className="panel">
-        <div className="panel-head">
-          <span className="panel-title">
-            <Folder size={16} />
-            By project
-          </span>
-        </div>
-        {summary.byProject.length === 0 ? (
-          <div className="empty">No project spend recorded yet.</div>
-        ) : (
-          <table className="dtable">
-            <thead>
-              <tr>
-                <th>Project</th>
-                <th style={{ textAlign: "right" }}>Estimated</th>
-              </tr>
-            </thead>
-            <tbody>
-              {summary.byProject.map((p) => (
-                <tr key={p.projectId} style={{ cursor: "default" }}>
-                  <td>
-                    <span style={{ fontWeight: 600 }}>{p.projectName}</span>
-                  </td>
-                  <td style={{ textAlign: "right" }}>
-                    <span className="mono" style={{ fontWeight: 600 }}>
-                      {formatUsd(p.estimatedUsd)}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      )}
     </>
   );
 }

@@ -145,8 +145,8 @@ export function DeploySettings({
         </SettingRow>
         <SettingRow
           htmlFor="destroy-ttl"
-          title="Destroy after the pull request closes"
-          description="How long a preview is kept once its pull request is merged or closed, pinned or not."
+          title="Clean up after a closed pull request"
+          description="Closing or merging destroys the preview right away. After this long, the cleanup job destroys any that were missed, pinned or not."
         >
           <MinutesInput
             id="destroy-ttl"

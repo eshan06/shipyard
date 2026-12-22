@@ -31,7 +31,7 @@ const KIND_SOURCE: Record<
 > = {
   SQL: {
     label: "SQL",
-    hint: "Runs against each new preview's empty database.",
+    hint: "Statements that fill an empty database.",
     placeholder: "INSERT INTO users (email) VALUES ('demo@example.com');",
   },
   SCRIPT: {
@@ -136,7 +136,7 @@ function SeedDialog({
       <DialogContent>
         <DialogHeader
           title={existing ? `Edit ${existing.name}` : "Add a seed template"}
-          description="A template fills a new preview's database, so it opens with data in it."
+          description="It is kept with the project. Shipyard doesn't run templates yet."
         />
         <form className="grid gap-5" onSubmit={(e) => void onSubmit(e)}>
           <Field label="Name" htmlFor="seed-name">
@@ -171,10 +171,10 @@ function SeedDialog({
           <div className="flex items-start justify-between gap-6 border-t border-line pt-4">
             <div>
               <label htmlFor="seed-default" className="font-semibold">
-                Use for new previews
+                Make this the default
               </label>
               <p id="seed-default-note" className="text-sm text-mid">
-                This replaces the current default template.
+                A project has one default. This replaces it.
               </p>
             </div>
             <Switch
@@ -257,7 +257,7 @@ export function SeedManager({
     <section>
       <SectionHeader
         title="Seed templates"
-        description="These fill a new preview's database, so it opens with data in it."
+        description="Kept with the project. Shipyard doesn't run them yet, so a new preview's database starts empty."
         actions={<Button onClick={() => edit(null)}>Add template</Button>}
       />
 
@@ -272,7 +272,7 @@ export function SeedManager({
       ) : items.length === 0 ? (
         <EmptyState
           title="No templates yet"
-          description="Without one, new previews start with an empty database."
+          description="New previews start with an empty database."
         />
       ) : (
         <Table>
@@ -293,7 +293,7 @@ export function SeedManager({
                   <span className="font-medium">{s.name}</span>
                   {s.isDefault ? (
                     <span className="block text-sm text-mid">
-                      Used for new previews
+                      Default
                     </span>
                   ) : null}
                 </Td>
@@ -349,7 +349,7 @@ export function SeedManager({
         open={deleting !== null}
         onOpenChange={(o) => (o ? null : setDeleting(null))}
         title={`Delete ${deleting?.name ?? "this template"}?`}
-        description="New previews stop using it. This can't be undone."
+        description="This can't be undone."
         confirmLabel="Delete template"
         destructive
         onConfirm={handleDelete}

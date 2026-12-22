@@ -5,10 +5,10 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import * as React from "react";
 
-import { BerthChart, RangeSwitch } from "@/components/berth-chart";
+import { BerthChart, EmptyBerths, RangeSwitch } from "@/components/berth-chart";
 import { Fact, Facts } from "@/components/facts";
 import { PageHeader, SectionHeader } from "@/components/page-header";
-import { EmptyState, ErrorState, LoadingRows } from "@/components/states";
+import { ErrorState, LoadingRows } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { rangeFor } from "@/lib/berth";
@@ -37,47 +37,56 @@ function PreviewsTab({ project }: { project: Project }): React.JSX.Element {
 
   return (
     <div className="pt-6">
+      <div className="mb-2 flex justify-end">
+        <RangeSwitch value={range} onChange={setRange} />
+      </div>
       {previews.error && !previews.data ? (
-        <ErrorState
-          title="Couldn't load previews"
-          description={previews.error.message}
-          onRetry={() => void previews.mutate()}
-        />
-      ) : !ready ? (
-        <LoadingRows label="Loading previews" />
-      ) : items.length === 0 ? (
-        <EmptyState
-          title="No previews yet"
-          description="Open a pull request in this repository and its preview appears here."
-        />
-      ) : (
-        <>
-          <div className="mb-2 flex justify-end">
-            <RangeSwitch value={range} onChange={setRange} />
+        <EmptyBerths range={rangeFor(range)}>
+          <div role="alert">
+            <p className="font-semibold">Couldn&apos;t load previews</p>
+            <p className="[overflow-wrap:anywhere]">{previews.error.message}</p>
+            <Button className="mt-4" onClick={() => void previews.mutate()}>
+              Try again
+            </Button>
           </div>
-          <BerthChart
-            previews={items}
-            deployments={deployments.data?.data ?? []}
-            range={rangeFor(range)}
-            showProjects={false}
-          />
-        </>
+        </EmptyBerths>
+      ) : !ready ? (
+        <div role="status" aria-label="Loading previews">
+          <EmptyBerths range={rangeFor(range)} rows={5} />
+        </div>
+      ) : items.length === 0 ? (
+        <EmptyBerths range={rangeFor(range)}>
+          <p className="font-semibold">No previews yet</p>
+          <p className="text-pretty">
+            Open a pull request in this repository and its preview appears here.
+          </p>
+        </EmptyBerths>
+      ) : (
+        <BerthChart
+          previews={items}
+          deployments={deployments.data?.data ?? []}
+          range={rangeFor(range)}
+          showProjects={false}
+        />
       )}
 
-      <section className="mt-12 max-w-2xl">
-        <SectionHeader title="Repository" />
-        <Facts>
-          <Fact label="Name">{project.repoFullName}</Fact>
-          <Fact label="Default branch">{project.defaultBranch}</Fact>
-          <Fact label="Framework">{frameworkLabel(project.framework)}</Fact>
-          <Fact label="Root directory">
-            {[".", "/", ""].includes(project.rootDirectory ?? "")
-              ? "Top of the repository"
-              : project.rootDirectory}
-          </Fact>
-          <Fact label="Connected">{absoluteTime(project.createdAt)}</Fact>
-        </Facts>
-      </section>
+      {/* It would only be pushed down the page by the previews arriving. */}
+      {ready || previews.error ? (
+        <section className="mt-12 max-w-2xl">
+          <SectionHeader title="Repository" />
+          <Facts>
+            <Fact label="Name">{project.repoFullName}</Fact>
+            <Fact label="Default branch">{project.defaultBranch}</Fact>
+            <Fact label="Framework">{frameworkLabel(project.framework)}</Fact>
+            <Fact label="Root directory">
+              {[".", "/", ""].includes(project.rootDirectory ?? "")
+                ? "Top of the repository"
+                : project.rootDirectory}
+            </Fact>
+            <Fact label="Connected">{absoluteTime(project.createdAt)}</Fact>
+          </Facts>
+        </section>
+      ) : null}
     </div>
   );
 }

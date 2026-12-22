@@ -17,6 +17,7 @@ import {
   AUDIT_LOGS,
   DEPLOYMENTS,
   ENV_VARS,
+  FULL_STACK,
   ME,
   NOTIFICATIONS,
   PREVIEWS,
@@ -27,7 +28,6 @@ import {
   SERVICES,
   costRecordsFor,
   costSummary,
-  minutesAgo,
 } from "./data";
 
 import type {
@@ -185,79 +185,134 @@ function setPreviewStatus(preview: Preview, status: PreviewStatus, url?: string 
 // Historical log seeding
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** One log line, and how long after the line before it, in rough seconds. */
+type Beat = [
+  after: number,
+  level: LogEvent["level"],
+  source: LogEvent["source"],
+  message: string,
+  /** What the line means for its service, when a live deploy plays it. */
+  status?: Service["status"],
+];
+
+/** The lines before any service is touched. */
+function openingBeats(preview: Preview): Beat[] {
+  const sha = (preview.commitSha ?? "0000000").slice(0, 12);
+  return [
+    [0, "INFO", "BUILD", `Building preview ${preview.slug} @ ${sha}`],
+    [2, "INFO", "DEPLOY", `Planning preview ${preview.slug}`],
+    [1, "INFO", "DEPLOY", `Ensuring network shipyard-${preview.slug}`],
+  ];
+}
+
 /**
- * Build the log transcript a deployment would have left behind.
- *
- * For a still-running deployment only the build-phase lines are written: a
- * BUILDING preview must not already claim "is running" in its logs.
+ * One service's lines: get its image, start it, wait for its health check. The
+ * wording and the order are the worker's and the deploy engine's, which bring
+ * services up strictly one after another; the dashboard reads both.
+ */
+function serviceBeats(svc: Pick<Service, "name" | "type" | "image">): Beat[] {
+  const { name } = svc;
+  const image = svc.image ?? name;
+  const stored = svc.type === "DATABASE" || svc.type === "CACHE";
+  const fetching: Beat[] = stored
+    ? [
+        [1, "INFO", "BUILD", `${name}: Pulling ${image}`],
+        [svc.type === "DATABASE" ? 6 : 4, "INFO", "RUNTIME", `[${name}] Pulled ${image}`],
+      ]
+    : [
+        [1, "INFO", "BUILD", `${name}: Building ${image}`],
+        [2, "INFO", "RUNTIME", `[${name}] Step 1/3 : FROM node:20-alpine`],
+        [3, "INFO", "RUNTIME", `[${name}] Step 2/3 : COPY . .`],
+        [svc.type === "WEB" ? 20 : 15, "INFO", "RUNTIME", `[${name}] Step 3/3 : CMD ["node", "server.js"]`],
+        [3, "INFO", "RUNTIME", `[${name}] Successfully built ${image}`],
+      ];
+  return [
+    ...fetching,
+    [1, "INFO", "DEPLOY", `${name}: Creating ${name}`],
+    [0, "INFO", "DEPLOY", `service ${name} is starting`, "STARTING"],
+    [0, "INFO", "DEPLOY", `${name}: Started ${name}`],
+    [1, "INFO", "DEPLOY", `${name}: Waiting for ${name}`],
+    [stored ? 2 : 6, "INFO", "DEPLOY", `service ${name} is healthy`, "HEALTHY"],
+  ];
+}
+
+/**
+ * Write the log a deployment from before the page loaded would have left. One
+ * that failed stops at the step its error names, and one still in progress
+ * stops while its last service is being built.
  */
 function seedHistory(deployment: Deployment): void {
   const preview = findPreview(deployment.previewId);
   if (!preview) return;
-  const inFlight = deployment.status === "BUILDING" || deployment.status === "DEPLOYING";
-  const stack = servicesFor(preview.id);
-  const lines: Array<[LogEvent["level"], LogEvent["source"], string]> = [
-    ["INFO", "SYSTEM", `Planning preview ${preview.slug}`],
-    ["INFO", "SYSTEM", `Ensuring network shipyard-${preview.slug}`],
-  ];
-
-  for (const svc of stack) {
-    if (svc.type === "DATABASE" || svc.type === "CACHE") {
-      lines.push(["INFO", "BUILD", `${svc.name}: Pulling ${svc.image}`]);
-      lines.push(["INFO", "BUILD", `[${svc.name}] Pulled ${svc.image}`]);
-    } else {
-      lines.push(["INFO", "BUILD", `${svc.name}: Building ${svc.image}`]);
-      lines.push(["INFO", "BUILD", `[${svc.name}] Step 1/3 : FROM node:20-alpine`]);
-      lines.push(["INFO", "BUILD", `[${svc.name}] Step 2/3 : COPY . .`]);
-      lines.push(["INFO", "BUILD", `[${svc.name}] Step 3/3 : CMD ["node", "server.js"]`]);
-      lines.push(["INFO", "BUILD", `[${svc.name}] Successfully built ${svc.image}`]);
-    }
-  }
-  if (inFlight) {
-    // Stop at the build phase — the rest streams live once the simulation
-    // resumes this deployment (see resumeInFlightDeploys).
-    writeHistory(deployment, lines);
-    return;
-  }
-
-  for (const svc of stack) {
-    lines.push(["INFO", "DEPLOY", `${svc.name}: Creating ${svc.name}`]);
-    lines.push(["INFO", "DEPLOY", `service ${svc.name} is starting`]);
-  }
-  lines.push(["INFO", "DEPLOY", "Applying seed template: default"]);
+  // A destroyed preview's services are gone, but its logs aren't.
+  const left = servicesFor(preview.id);
+  const stack =
+    left.length > 0
+      ? left
+      : FULL_STACK.map((s) => ({
+          ...s,
+          image: s.image.replace("{slug}", preview.slug),
+        }));
+  const last = stack[stack.length - 1];
+  const beats = openingBeats(preview);
 
   if (deployment.status === "FAILED") {
-    lines.push(["ERROR", "DEPLOY", deployment.errorSummary ?? "deploy failed"]);
-    lines.push(["ERROR", "SYSTEM", `Preview ${preview.slug} failed`]);
-  } else {
+    const reason = deployment.errorSummary ?? "deploy failed";
+    const building = reason.startsWith("build failed");
+    const culprit = building
+      ? last
+      : (stack.find((s) => s.type === "API") ?? last);
     for (const svc of stack) {
-      lines.push(["INFO", "RUNTIME", `service ${svc.name} is healthy`]);
+      const own = serviceBeats(svc);
+      if (svc !== culprit) {
+        beats.push(...own);
+        continue;
+      }
+      if (building) {
+        beats.push(...own.slice(0, 3), [14, "ERROR", "BUILD", `Deploy failed: ${reason}`]);
+      } else {
+        beats.push(
+          ...own.slice(0, -1),
+          [9, "WARN", "BUILD", `[${svc.name}] ${reason}`],
+          [0, "INFO", "DEPLOY", `service ${svc.name} is crashed`],
+          [1, "ERROR", "BUILD", `Deploy failed: ${reason}`],
+        );
+      }
+      break;
     }
-    lines.push(["INFO", "SYSTEM", `Preview ${preview.slug} is running`]);
-    if (preview.url) lines.push(["INFO", "SYSTEM", `URL: ${preview.url}`]);
+  } else if (deployment.status === "SUCCEEDED") {
+    beats.push(
+      ...stack.flatMap(serviceBeats),
+      [0, "INFO", "DEPLOY", `Preview ${preview.slug} is running`],
+    );
+    if (preview.url) {
+      beats.push([0, "INFO", "DEPLOY", `Preview ready at ${preview.url}`]);
+    }
+  } else {
+    beats.push(
+      ...stack.slice(0, -1).flatMap(serviceBeats),
+      ...(last ? serviceBeats(last).slice(0, 3) : []),
+    );
   }
 
-  writeHistory(deployment, lines);
-}
-
-/** Persist a transcript, spreading timestamps across the deployment's run. */
-function writeHistory(
-  deployment: Deployment,
-  lines: Array<[LogEvent["level"], LogEvent["source"], string]>,
-): void {
-  const history: LogEvent[] = lines.map(([level, source, message], index) => ({
-    seq: index + 1,
-    level,
-    source,
-    message,
-    // Spread the transcript across the deployment's duration so timestamps
-    // look like a real run rather than all landing on the same instant.
-    ts: minutesAgo(
-      Math.max(0, (Date.now() - new Date(deployment.queuedAt).getTime()) / 60_000) -
-        (index / Math.max(1, lines.length)) * ((deployment.durationMs ?? 60_000) / 60_000),
-    ),
-  }));
-  logHistory.set(deployment.id, history);
+  // Stretch the lines over the time the deployment is recorded as taking.
+  const queued = new Date(deployment.queuedAt).getTime();
+  const total = beats.reduce((n, [after]) => n + after, 0);
+  const duration = deployment.durationMs ?? 58_000;
+  let at = 0;
+  logHistory.set(
+    deployment.id,
+    beats.map(([after, level, source, message], index) => {
+      at += after;
+      return {
+        seq: index + 1,
+        level,
+        source,
+        message,
+        ts: new Date(queued + (at / total) * duration).toISOString(),
+      };
+    }),
+  );
 }
 
 // Seed transcripts for every already-finished deployment so opening any
@@ -269,8 +324,8 @@ for (const deployment of db.deployments) {
 /**
  * Drive the dataset's in-flight deployment to completion shortly after load.
  *
- * The seeded snapshot contains one preview mid-build. Left alone it would sit
- * at BUILDING forever, which reads as a hung demo; instead it finishes a few
+ * The seeded snapshot contains one preview mid-deploy. Left alone it would sit
+ * there forever, which reads as a hung demo; instead it finishes a few
  * seconds in, so a visitor who lands on the dashboard sees a real build go
  * green on its own. Called once, from {@link installDemoBackend}.
  */
@@ -279,8 +334,10 @@ export function resumeInFlightDeploys(): void {
     if (preview.status !== "BUILDING" && preview.status !== "DEPLOYING") continue;
     const deployment = deploymentsFor(preview.id)[0];
     if (!deployment) continue;
-    // A short head start so the page has painted before anything moves.
-    schedule(preview.id, 3500, () => finishDeploy(preview.id, deployment));
+    // A short head start so the page has painted before anything moves, then
+    // the rest of the last service's lines.
+    const last = servicesFor(preview.id).slice(-1);
+    play(preview.id, deployment, last.flatMap((s) => serviceBeats(s).slice(3)), last, 2500);
   }
 }
 
@@ -337,10 +394,10 @@ function nextId(prefix: string): string {
 
 /**
  * Run a full deploy for a preview: create a deployment row, move the preview
- * BUILDING → DEPLOYING → RUNNING, and stream a realistic log transcript along
- * the way. Returns the new deployment.
+ * BUILDING → DEPLOYING → RUNNING, and stream a realistic log along the way.
+ * Returns the new deployment.
  *
- * Timings are compressed (~9s end to end) so a visitor sees the whole
+ * Timings are compressed (about 12s end to end) so a visitor sees the whole
  * lifecycle without waiting, while still reading as a real build.
  */
 export function startDeploy(
@@ -399,107 +456,77 @@ export function startDeploy(
     svc.updatedAt = now;
   }
 
-  // ── Build phase ───────────────────────────────────────────────────────────
-  emitLog(deploymentId, "INFO", "SYSTEM", `Planning preview ${preview.slug}`);
-  emitLog(deploymentId, "INFO", "SYSTEM", `Ensuring network shipyard-${preview.slug}`);
-
-  let t = 400;
-  const step = 260;
-  for (const svc of stack) {
-    const image = svc.image ?? svc.name;
-    if (svc.type === "DATABASE" || svc.type === "CACHE") {
-      schedule(previewId, t, () => emitLog(deploymentId, "INFO", "BUILD", `${svc.name}: Pulling ${image}`));
-      t += step;
-      schedule(previewId, t, () => emitLog(deploymentId, "INFO", "BUILD", `[${svc.name}] Pulled ${image}`));
-      t += step;
-    } else {
-      for (const line of [
-        `${svc.name}: Building ${image}`,
-        `[${svc.name}] Step 1/3 : FROM node:20-alpine`,
-        `[${svc.name}] Step 2/3 : COPY . .`,
-        `[${svc.name}] Step 3/3 : CMD ["node", "server.js"]`,
-        `[${svc.name}] Successfully built ${image}`,
-      ]) {
-        schedule(previewId, t, () => emitLog(deploymentId, "INFO", "BUILD", line));
-        t += step;
-      }
-    }
-  }
-
-  finishDeploy(previewId, deployment, t);
-  return deployment;
-}
-
-/**
- * Schedule the deploy phase of an existing deployment: services start and turn
- * healthy one by one, then the preview goes RUNNING with a URL.
- *
- * Shared by {@link startDeploy} (after its build phase) and
- * {@link resumeInFlightDeploys} (for the seeded mid-build preview).
- *
- * @param previewId - Preview being deployed.
- * @param deployment - The deployment row to drive to SUCCEEDED.
- * @param startAtMs - Offset to begin scheduling at.
- */
-function finishDeploy(previewId: string, deployment: Deployment, startAtMs = 0): void {
-  const preview = findPreview(previewId);
-  if (!preview) return;
-  const stack = servicesFor(previewId);
-  const deploymentId = deployment.id;
-  const step = 260;
-  let t = startAtMs;
-
-  schedule(previewId, t, () => {
+  // The preview is Building while its code is checked out and planned, and
+  // Deploying from the first service on, image builds included.
+  const opening = openingBeats(preview);
+  const [first, ...rest] = opening;
+  if (first) emitLog(deploymentId, first[1], first[2], first[3]);
+  rest.forEach(([, level, source, message], i) => {
+    schedule(previewId, 500 + i * 300, () => emitLog(deploymentId, level, source, message));
+  });
+  schedule(previewId, 1200, () => {
     deployment.status = "DEPLOYING";
     preview.latestDeploymentStatus = "DEPLOYING";
     if (preview.latestDeployment) preview.latestDeployment.status = "DEPLOYING";
-    if (deployment.build) {
-      deployment.build.status = "SUCCEEDED";
-      deployment.build.imageTag = `shipyard/${preview.slug}-web:latest`;
-      deployment.build.exitCode = 0;
-      deployment.build.finishedAt = new Date().toISOString();
-    }
     setPreviewStatus(preview, "DEPLOYING", null);
-    emitLog(deploymentId, "INFO", "DEPLOY", "Build complete; starting services");
   });
-  t += step;
+  play(previewId, deployment, stack.flatMap(serviceBeats), stack, 1200);
+  return deployment;
+}
 
-  for (const svc of stack) {
+/** Real milliseconds for each second a line is said to take. */
+const DEMO_MS_PER_SECOND = 110;
+
+/**
+ * Play the rest of a deployment's log in real time, bringing services up as
+ * their lines go by, then finish it: the preview goes RUNNING with a URL.
+ *
+ * Shared by {@link startDeploy} and {@link resumeInFlightDeploys}.
+ */
+function play(
+  previewId: string,
+  deployment: Deployment,
+  beats: readonly Beat[],
+  stack: readonly Service[],
+  startAtMs: number,
+): void {
+  const preview = findPreview(previewId);
+  if (!preview) return;
+  const deploymentId = deployment.id;
+  let t = startAtMs;
+
+  for (const [after, level, source, message, status] of beats) {
+    // At least a moment apart, so lines arrive one by one.
+    t += Math.max(60, after * DEMO_MS_PER_SECOND);
     schedule(previewId, t, () => {
-      svc.status = "STARTING";
-      svc.updatedAt = new Date().toISOString();
-      emitLog(deploymentId, "INFO", "DEPLOY", `${svc.name}: Creating ${svc.name}`);
+      const svc = status && stack.find((s) => message.startsWith(`service ${s.name} `));
+      if (svc) {
+        svc.status = status;
+        svc.updatedAt = new Date().toISOString();
+      }
+      emitLog(deploymentId, level, source, message);
     });
-    t += step;
-    schedule(previewId, t, () => {
-      svc.status = "HEALTHY";
-      svc.updatedAt = new Date().toISOString();
-      emitLog(deploymentId, "INFO", "RUNTIME", `service ${svc.name} is healthy`);
-    });
-    t += step;
   }
 
-  schedule(previewId, t, () =>
-    emitLog(deploymentId, "INFO", "DEPLOY", "Applying seed template: default"),
-  );
-  t += step;
-
-  schedule(previewId, t, () => {
+  schedule(previewId, t + 200, () => {
     const url = `https://${preview.slug}.preview.acme.dev`;
     const finishedAt = new Date().toISOString();
     deployment.status = "SUCCEEDED";
     deployment.finishedAt = finishedAt;
     deployment.durationMs = Date.now() - new Date(deployment.queuedAt).getTime();
     if (deployment.build) {
+      deployment.build.status = "SUCCEEDED";
+      deployment.build.imageTag = `shipyard/${preview.slug}-web:latest`;
+      deployment.build.exitCode = 0;
       deployment.build.durationMs = deployment.durationMs;
       deployment.build.finishedAt = finishedAt;
     }
     preview.latestDeploymentStatus = "SUCCEEDED";
     if (preview.latestDeployment) preview.latestDeployment.status = "SUCCEEDED";
-    preview.serviceCount = stack.length;
+    preview.serviceCount = servicesFor(previewId).length;
     setPreviewStatus(preview, "RUNNING", url);
-    emitLog(deploymentId, "INFO", "SYSTEM", `Preview ${preview.slug} is running`);
-    emitLog(deploymentId, "INFO", "SYSTEM", `URL: ${url}`);
+    emitLog(deploymentId, "INFO", "DEPLOY", `Preview ${preview.slug} is running`);
+    emitLog(deploymentId, "INFO", "DEPLOY", `Preview ready at ${url}`);
     running.delete(previewId);
   });
 }

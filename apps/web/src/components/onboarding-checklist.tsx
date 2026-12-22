@@ -27,14 +27,14 @@ const DISMISS_KEY = "shipyard.onboarding.dismissed";
 /** A single checklist row: ticked off, or with a link to do it. */
 function StepRow({ step }: { step: OnboardingStep }): React.JSX.Element {
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line py-3">
+    <li className="grid grid-cols-[20px_minmax(0,1fr)] items-center gap-x-4 gap-y-3 border-b border-line py-3 sm:grid-cols-[20px_minmax(0,1fr)_auto]">
       <span
         aria-hidden
-        className="grid size-5 shrink-0 place-items-center border border-ink"
+        className="grid size-5 place-items-center self-start border border-ink sm:self-center"
       >
         {step.done ? <Check className="size-4" /> : null}
       </span>
-      <div className="min-w-0 flex-1 basis-60">
+      <div>
         <p className={cn("font-semibold", step.done && "text-mid")}>
           {step.title}
           {step.done ? <span className="sr-only">, done</span> : null}
@@ -42,7 +42,11 @@ function StepRow({ step }: { step: OnboardingStep }): React.JSX.Element {
         <p className="text-mid">{step.description}</p>
       </div>
       {!step.done ? (
-        <Button asChild variant="outline">
+        <Button
+          asChild
+          variant="outline"
+          className="justify-self-start max-sm:col-start-2"
+        >
           <Link href={step.href}>{step.cta}</Link>
         </Button>
       ) : null}

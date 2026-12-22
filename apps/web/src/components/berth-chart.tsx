@@ -290,7 +290,7 @@ function Track({
             )}
             style={{ left: noteLeft }}
           >
-            {text}
+            <span>{text}</span>
           </span>
         </>
       ) : null}

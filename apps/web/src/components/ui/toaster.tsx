@@ -15,8 +15,9 @@ export function Toaster(): React.JSX.Element {
       position="bottom-right"
       closeButton
       icons={{
-        success: null,
-        info: null,
+        // Empty rather than null, which would bring back Sonner's own icons.
+        success: <></>,
+        info: <></>,
         error: <StatusMark mark="failed" />,
       }}
       toastOptions={{
@@ -29,7 +30,8 @@ export function Toaster(): React.JSX.Element {
           description: "text-sm text-mid",
           error: "border-oxide",
           closeButton:
-            "absolute right-1.5 top-1/2 grid size-8 -translate-y-1/2 place-items-center text-ink hover:bg-water [&_svg]:size-3.5",
+            // Sonner styles this button even when unstyled, hence the overrides.
+            "!left-auto !right-1.5 !top-1/2 !size-8 !-translate-y-1/2 !rounded-none !border-0 !bg-transparent !text-ink hover:!bg-water [&_svg]:size-3.5",
         },
       }}
     />

@@ -1,7 +1,6 @@
 import * as React from "react";
 
 import { LoadingRows } from "@/components/states";
-import { Skeleton } from "@/components/ui/skeleton";
 
 /**
  * Route-segment loading UI for every dashboard page.
@@ -13,9 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
  */
 export default function DashboardLoading(): React.JSX.Element {
   return (
-    <>
-      <Skeleton className="mb-12 mt-1 h-6 w-44" />
-      <LoadingRows rows={8} />
-    </>
+    // Starts where a page's own rows do, under a title and a line of facts.
+    <LoadingRows rows={8} className="mt-20" />
   );
 }

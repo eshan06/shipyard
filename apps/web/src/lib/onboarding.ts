@@ -66,16 +66,16 @@ export function computeOnboardingSteps(
     {
       key: "connect-project",
       title: "Connect a project",
-      description: "Link a GitHub repository so Shipyard can build previews for it.",
+      description: "Pick a GitHub repository. Shipyard makes a preview for each pull request in it.",
       done: signals.hasProject,
       href: "/projects",
       cta: "Add a project",
     },
     {
       key: "first-preview",
-      title: "Get your first preview",
+      title: "Open a pull request",
       description:
-        "Open a pull request (or trigger a deploy) to spin up a live preview environment.",
+        "Open a pull request in the project, or push to one that is already open.",
       done: signals.hasPreview,
       href: "/previews",
       cta: "View previews",
@@ -84,7 +84,7 @@ export function computeOnboardingSteps(
       key: "add-secret",
       title: "Add an environment variable",
       description:
-        "Give your previews the configuration and secrets they need to run. Secrets are encrypted at rest.",
+        "The settings and secrets your app needs to run. Secrets are stored encrypted.",
       done: signals.hasSecret,
       href: projectHref,
       cta: signals.hasProject ? "Open project" : "Add a project first",
@@ -92,7 +92,7 @@ export function computeOnboardingSteps(
     {
       key: "create-token",
       title: "Create an API token",
-      description: "Use the API or CI integrations with a scoped, team-bound token.",
+      description: "For the command line or CI. Each token belongs to one team.",
       done: signals.hasToken,
       href: "/settings/team",
       cta: "Create a token",

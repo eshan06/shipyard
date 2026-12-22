@@ -232,7 +232,7 @@ export default function BuildsPage(): React.JSX.Element {
       ) : showAll ? (
         <EmptyState
           title="No builds yet"
-          description="Each deployment builds its images first, and those builds appear here."
+          description="A build appears here each time a preview deploys."
         />
       ) : (
         <EmptyState

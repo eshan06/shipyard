@@ -4,7 +4,6 @@ import * as React from "react";
 
 import { StatusMark } from "@/components/status";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 /** Props for {@link EmptyState}. */
@@ -74,7 +73,10 @@ export function ErrorState({
   );
 }
 
-/** Placeholder rows, ruled like the table or list they stand in for. */
+/**
+ * The ruled lines a table or list is about to be written on, with a word about
+ * what is coming. The word waits a moment, so a quick load doesn't flash it.
+ */
 export function LoadingRows({
   rows = 5,
   label = "Loading",
@@ -85,19 +87,10 @@ export function LoadingRows({
   className?: string;
 }): React.JSX.Element {
   return (
-    <div
-      role="status"
-      aria-label={label}
-      className={cn("border-t border-ink", className)}
-    >
-      {Array.from({ length: rows }).map((_, i) => (
-        <div
-          key={i}
-          className="flex h-11 items-center gap-6 border-b border-line"
-        >
-          <Skeleton className="size-3.5" />
-          <Skeleton className="h-3" style={{ width: `${34 - (i % 3) * 7}%` }} />
-          <Skeleton className="ml-auto h-3 w-20" />
+    <div role="status" className={cn("border-t border-ink", className)}>
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="flex h-11 items-center border-b border-line">
+          {i === 0 ? <span className="arrive text-mid">{label}</span> : null}
         </div>
       ))}
     </div>

@@ -347,7 +347,7 @@ interface PreviewSpec {
 }
 
 /** The canonical four-service preview stack. */
-const FULL_STACK: NonNullable<PreviewSpec["services"]> = [
+export const FULL_STACK: NonNullable<PreviewSpec["services"]> = [
   { name: "postgres", type: "DATABASE", image: "postgres:16-alpine", port: 5432 },
   { name: "redis", type: "CACHE", image: "redis:7-alpine", port: 6379 },
   { name: "api", type: "API", image: "shipyard/{slug}-api:latest", port: 3001 },
@@ -358,7 +358,7 @@ const PREVIEW_SPECS: PreviewSpec[] = [
   { id: "prev_sf_412", prId: "pr_sf_412", status: "RUNNING", updatedMinutesAgo: 12, createdDaysAgo: 1, isPinned: true },
   { id: "prev_pa_236", prId: "pr_pa_236", status: "RUNNING", updatedMinutesAgo: 4, createdDaysAgo: 1 },
   { id: "prev_ac_118", prId: "pr_ac_118", status: "RUNNING", updatedMinutesAgo: 25, createdDaysAgo: 1 },
-  { id: "prev_sf_414", prId: "pr_sf_414", status: "BUILDING", updatedMinutesAgo: 1, createdDaysAgo: 0 },
+  { id: "prev_sf_414", prId: "pr_sf_414", status: "DEPLOYING", updatedMinutesAgo: 1, createdDaysAgo: 0 },
   { id: "prev_pa_233", prId: "pr_pa_233", status: "STOPPED", updatedMinutesAgo: 20 * 60, createdDaysAgo: 2 },
   { id: "prev_sf_409", prId: "pr_sf_409", status: "STOPPED", updatedMinutesAgo: 26 * 60, createdDaysAgo: 3 },
   { id: "prev_sf_401", prId: "pr_sf_401", status: "STOPPED", updatedMinutesAgo: 48 * 60, createdDaysAgo: 4 },
@@ -389,13 +389,14 @@ function buildPreviews(): { previews: Preview[]; services: Service[] } {
 
     // A destroyed preview has no service rows left; everything else keeps them.
     const serviceStatus: ServiceStatus =
-      spec.status === "RUNNING"
+      spec.status === "RUNNING" ? "HEALTHY" : "STOPPED";
+    /** Services before `at` are up; that one is as far as the deploy got. */
+    const partway = (index: number, at: number): ServiceStatus =>
+      index < at
         ? "HEALTHY"
-        : spec.status === "BUILDING" || spec.status === "DEPLOYING"
-          ? "STARTING"
-          : spec.status === "FAILED"
-            ? "CRASHED"
-            : "STOPPED";
+        : index === at && spec.status === "FAILED"
+          ? "CRASHED"
+          : "PENDING";
 
     if (spec.status !== "DESTROYED") {
       stack.forEach((svc, index) => {
@@ -408,10 +409,12 @@ function buildPreviews(): { previews: Preview[]; services: Service[] } {
           command: null,
           internalHost: svc.name,
           ports: [svc.port],
-          // In a BUILDING preview the backing services are already up and only
-          // the app containers are still coming: makes the demo read correctly.
+          // Services start one after another, so part way through a deploy, or
+          // where one failed, the first ones are up and the last isn't yet.
           status:
-            spec.status === "BUILDING" && index < 2 ? "HEALTHY" : serviceStatus,
+            spec.status === "DEPLOYING" || spec.status === "FAILED"
+              ? partway(index, spec.status === "FAILED" ? 2 : stack.length - 1)
+              : serviceStatus,
           healthPath: svc.type === "WEB" || svc.type === "API" ? "/healthz" : null,
           restartCount: spec.status === "FAILED" && svc.type === "API" ? 3 : 0,
           createdAt: daysAgo(spec.createdDaysAgo),
@@ -496,7 +499,7 @@ const DEPLOYMENT_SPECS: DeploymentSpec[] = [
   { id: "dep_sf_412_3", previewId: "prev_sf_412", status: "SUCCEEDED", trigger: "PR_SYNC", minutesAgo: 12, durationMs: 88_000 },
   { id: "dep_pa_236_2", previewId: "prev_pa_236", status: "SUCCEEDED", trigger: "PR_SYNC", minutesAgo: 4, durationMs: 71_000 },
   { id: "dep_ac_118_1", previewId: "prev_ac_118", status: "SUCCEEDED", trigger: "PR_OPENED", minutesAgo: 25, durationMs: 64_000 },
-  { id: "dep_sf_414_1", previewId: "prev_sf_414", status: "BUILDING", trigger: "PR_OPENED", minutesAgo: 1, durationMs: null },
+  { id: "dep_sf_414_1", previewId: "prev_sf_414", status: "DEPLOYING", trigger: "PR_OPENED", minutesAgo: 1, durationMs: null },
   { id: "dep_pa_233_2", previewId: "prev_pa_233", status: "SUCCEEDED", trigger: "PR_SYNC", minutesAgo: 20 * 60, durationMs: 41_000 },
   { id: "dep_sf_409_2", previewId: "prev_sf_409", status: "SUCCEEDED", trigger: "PR_SYNC", minutesAgo: 26 * 60, durationMs: 94_000 },
   { id: "dep_sf_401_1", previewId: "prev_sf_401", status: "SUCCEEDED", trigger: "PR_OPENED", minutesAgo: 48 * 60, durationMs: 90_000 },
@@ -703,11 +706,11 @@ export function costRecordsFor(previewId: string): CostRecord[] {
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const NOTIFICATIONS: Notification[] = [
-  { id: "ntf_1", userId: "user_alice", type: "PREVIEW_READY", title: "Preview ready · PR #236", body: "payments-api-pr-236 is running", link: "/previews/prev_pa_236", metadata: null, readAt: null, createdAt: minutesAgo(4) },
-  { id: "ntf_2", userId: "user_alice", type: "REVIEW_REQUESTED", title: "Review requested · PR #414", body: "marcusreed requested your review", link: "/previews/prev_sf_414", metadata: null, readAt: null, createdAt: minutesAgo(38) },
-  { id: "ntf_3", userId: "user_alice", type: "BUILD_FAILED", title: "Build failed · PR #230", body: "migration 20260714_add_idempotency_keys failed", link: "/previews/prev_pa_230", metadata: null, readAt: null, createdAt: hoursAgo(18) },
-  { id: "ntf_4", userId: "user_alice", type: "PREVIEW_STOPPED", title: "Preview auto-stopped · PR #233", body: "Idle for 60 minutes", link: "/previews/prev_pa_233", metadata: null, readAt: hoursAgo(19), createdAt: hoursAgo(20) },
-  { id: "ntf_5", userId: "user_alice", type: "PREVIEW_READY", title: "Preview ready · PR #412", body: "storefront-pr-412 is running", link: "/previews/prev_sf_412", metadata: null, readAt: hoursAgo(20), createdAt: hoursAgo(26) },
+  { id: "ntf_1", userId: "user_alice", type: "PREVIEW_READY", title: "Preview ready", body: "payments-api-pr-236 is running", link: "/previews/prev_pa_236", metadata: null, readAt: null, createdAt: minutesAgo(4) },
+  { id: "ntf_2", userId: "user_alice", type: "REVIEW_REQUESTED", title: "Review requested", body: "marcusreed asked for your review of storefront-pr-414", link: "/previews/prev_sf_414", metadata: null, readAt: null, createdAt: minutesAgo(38) },
+  { id: "ntf_3", userId: "user_alice", type: "BUILD_FAILED", title: "Build failed", body: "payments-api-pr-230: migration 20260714_add_idempotency_keys failed", link: "/previews/prev_pa_230", metadata: null, readAt: null, createdAt: hoursAgo(18) },
+  { id: "ntf_4", userId: "user_alice", type: "PREVIEW_STOPPED", title: "Preview stopped", body: "payments-api-pr-233 was idle for 60 minutes", link: "/previews/prev_pa_233", metadata: null, readAt: hoursAgo(19), createdAt: hoursAgo(20) },
+  { id: "ntf_5", userId: "user_alice", type: "PREVIEW_READY", title: "Preview ready", body: "storefront-pr-412 is running", link: "/previews/prev_sf_412", metadata: null, readAt: hoursAgo(20), createdAt: hoursAgo(26) },
 ];
 
 export const AUDIT_LOGS: AuditLog[] = [

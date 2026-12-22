@@ -1,9 +1,8 @@
 "use client";
 
-import { Pause, Play, Radio, Trash2 } from "lucide-react";
 import * as React from "react";
 
-import { Badge } from "@/components/ui/badge";
+import { StatusMark } from "@/components/status";
 import { Button } from "@/components/ui/button";
 import { useDeploymentLogs, type StreamState } from "@/lib/sse";
 import { logTime } from "@/lib/time";
@@ -11,55 +10,57 @@ import { cn } from "@/lib/utils";
 
 import type { LogEvent } from "@/lib/api-types";
 
-/** Tailwind text color per log level. */
-const LEVEL_COLOR: Record<string, string> = {
-  DEBUG: "text-muted-foreground",
-  INFO: "text-foreground/80",
-  WARN: "text-warning",
-  ERROR: "text-destructive",
+/** How each source is named in the log. */
+const SOURCE_LABEL: Record<string, string> = {
+  SYSTEM: "System",
+  BUILD: "Build",
+  DEPLOY: "Deploy",
+  RUNTIME: "Runtime",
 };
 
-/** A small connection-state pill for the log stream. */
-function ConnectionPill({ state }: { state: StreamState }): React.JSX.Element {
-  const map: Record<StreamState, { label: string; variant: "success" | "muted" | "info" | "destructive" }> = {
-    open: { label: "Live", variant: "success" },
-    connecting: { label: "Connecting", variant: "info" },
-    closed: { label: "Idle", variant: "muted" },
-    error: { label: "Reconnecting", variant: "destructive" },
-  };
-  const { label, variant } = map[state];
-  return (
-    <Badge variant={variant} className="gap-1.5">
-      <Radio className="size-3" />
-      {label}
-    </Badge>
-  );
-}
-
 /**
- * A single rendered log line. Memoized so appending a new line only mounts the
- * one new row instead of re-rendering the entire (up to thousands of lines)
- * buffer on every SSE message — keys are stable `seq`s so React reconciles by row.
+ * A single rendered log line. Errors are marked and tinted across the row;
+ * warnings are named. Memoized so appending a new line only mounts the one new
+ * row instead of re-rendering the entire (up to thousands of lines) buffer on
+ * every SSE message. Keys are stable `seq`s so React reconciles by row.
  */
 const LogLine = React.memo(function LogLine({
   line,
 }: {
   line: LogEvent;
 }): React.JSX.Element {
+  const error = line.level === "ERROR";
   return (
-    <div className="flex gap-3 px-3 py-0.5 hover:bg-white/5">
-      <span className="shrink-0 select-none text-muted-foreground/60">
-        {logTime(line.ts)}
+    <div
+      className={cn(
+        "flex gap-x-4 px-4 py-px max-sm:flex-wrap max-sm:py-1",
+        error && "bg-oxide/15",
+      )}
+    >
+      <span className="shrink-0 select-none text-mid">{logTime(line.ts)}</span>
+      <span className="w-14 shrink-0 select-none text-mid">
+        {SOURCE_LABEL[line.source] ?? line.source}
       </span>
       <span
         className={cn(
-          "shrink-0 select-none font-semibold uppercase",
-          LEVEL_COLOR[line.level] ?? "text-muted-foreground",
+          "min-w-0 whitespace-pre-wrap max-sm:basis-full sm:flex-1 [overflow-wrap:anywhere]",
+          line.level === "DEBUG" && "text-mid",
+          error && "font-medium",
         )}
       >
-        {line.level.padEnd(5)}
+        {error ? (
+          <>
+            <StatusMark
+              mark="failed"
+              className="mr-2 inline-block size-3 align-[-1px]"
+            />
+            <span className="sr-only">Error: </span>
+          </>
+        ) : line.level === "WARN" ? (
+          <span className="font-medium">Warning: </span>
+        ) : null}
+        {line.message}
       </span>
-      <span className="whitespace-pre-wrap break-all">{line.message}</span>
     </div>
   );
 });
@@ -67,30 +68,37 @@ const LogLine = React.memo(function LogLine({
 /**
  * Cap on the number of log rows kept in the DOM. The stream buffer may hold more
  * (older lines stay in memory for backfill), but rendering only the tail keeps
- * the node count — and layout/paint cost — bounded on chatty deploys. The viewer
- * auto-scrolls to the newest line, so the tail is what the user sees.
+ * the node count, and layout and paint cost, bounded on chatty deploys. The
+ * viewer scrolls to the newest line, so the tail is what the user sees.
  */
 const MAX_RENDERED_LINES = 1500;
+
+/** Say what the stream is doing in a few words. */
+function streamLabel(state: StreamState, paused: boolean, active: boolean): string {
+  if (paused) return "Paused";
+  if (state === "error") return "Connection lost, reconnecting";
+  if (state === "connecting") return "Connecting";
+  return active ? "Following live output" : "Complete log";
+}
 
 /** Props for {@link LogViewer}. */
 export interface LogViewerProps {
   /** The deployment whose logs to stream (nullish keeps the stream closed). */
   deploymentId: string | null | undefined;
-  /** Optional heading shown above the panel. */
-  title?: string;
+  /** Whether the deployment is still producing output. */
+  active?: boolean;
   /** Panel height class (default `h-96`). */
   heightClass?: string;
 }
 
 /**
- * A live log streaming panel for a deployment. Streams over SSE (backfill +
- * live tail), color-codes by level, auto-scrolls to the newest line, and lets
- * the user pause/resume the tail and clear the buffer. Auto-scroll suspends
- * while paused and while the user has scrolled up to read history.
+ * A live log panel for a deployment. Streams over SSE (backfill + live tail),
+ * marks errors, and follows the newest line until the reader scrolls up, when
+ * it offers a way back down. The reader can pause the stream or clear it.
  */
 export function LogViewer({
   deploymentId,
-  title = "Live logs",
+  active = false,
   heightClass = "h-96",
 }: LogViewerProps): React.JSX.Element {
   const [paused, setPaused] = React.useState(false);
@@ -98,87 +106,101 @@ export function LogViewer({
     enabled: !paused,
   });
   const scrollRef = React.useRef<HTMLDivElement>(null);
-  const [stickToBottom, setStickToBottom] = React.useState(true);
+  const [following, setFollowing] = React.useState(true);
 
-  // Auto-scroll to the newest line when stuck to the bottom and not paused.
-  React.useEffect(() => {
-    if (!stickToBottom || paused) return;
+  const toEnd = (): void => {
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [logs, stickToBottom, paused]);
+  };
+
+  // Follow the newest line unless paused or scrolled up.
+  React.useEffect(() => {
+    if (following && !paused) toEnd();
+  }, [logs, following, paused]);
 
   const onScroll = (): void => {
     const el = scrollRef.current;
     if (!el) return;
-    const atBottom =
-      el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-    setStickToBottom(atBottom);
+    setFollowing(el.scrollHeight - el.scrollTop - el.clientHeight < 40);
   };
 
+  const errors = logs.reduce((n, l) => n + (l.level === "ERROR" ? 1 : 0), 0);
+  const shown =
+    logs.length > MAX_RENDERED_LINES ? logs.slice(-MAX_RENDERED_LINES) : logs;
+
   return (
-    <div className="overflow-hidden rounded-lg border">
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b bg-muted/40 px-4 py-2.5">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span className="truncate whitespace-nowrap text-sm font-medium">{title}</span>
-          <ConnectionPill state={paused ? "closed" : state} />
-        </div>
-        <div className="flex shrink-0 items-center gap-1.5">
+    <div className="relative border border-ink bg-surface">
+      <div className="flex min-h-10 flex-wrap items-center justify-between gap-x-4 border-b border-line py-1 pl-4 pr-2 text-sm">
+        <p>
+          {streamLabel(state, paused, active)}
+          {logs.length > 0 ? (
+            <span className="pl-3 text-mid">
+              {logs.length.toLocaleString()}{" "}
+              {logs.length === 1 ? "line" : "lines"}
+              {errors > 0
+                ? `, ${errors} ${errors === 1 ? "error" : "errors"}`
+                : ""}
+            </span>
+          ) : null}
+        </p>
+        <div className="flex">
           <Button
-            variant="ghost"
+            variant="quiet"
             size="sm"
             onClick={() => setPaused((p) => !p)}
-            aria-label={paused ? "Resume log stream" : "Pause log stream"}
           >
-            {paused ? (
-              <Play className="size-4" />
-            ) : (
-              <Pause className="size-4" />
-            )}
             {paused ? "Resume" : "Pause"}
           </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={clear}
-            aria-label="Clear logs"
-          >
-            <Trash2 className="size-4" />
+          <Button variant="quiet" size="sm" onClick={clear}>
+            Clear
           </Button>
         </div>
       </div>
       <div
         ref={scrollRef}
         onScroll={onScroll}
+        role="log"
+        aria-label="Deployment log"
+        aria-live="off"
+        tabIndex={0}
         className={cn(
-          "scrollbar-thin overflow-y-auto bg-[hsl(222,33%,8%)] p-1 font-mono text-xs leading-relaxed text-foreground",
+          "scroll-quiet overflow-y-auto py-2 font-mono text-sm leading-5 -outline-offset-2",
           heightClass,
         )}
       >
         {logs.length === 0 ? (
-          <div className="flex h-full items-center justify-center p-6 text-center text-muted-foreground">
-            {deploymentId
-              ? paused
-                ? "Stream paused."
-                : "Waiting for log output…"
-              : "No deployment to stream."}
-          </div>
-        ) : (
-          <>
-            {logs.length > MAX_RENDERED_LINES ? (
-              <div className="px-3 py-1 text-center text-[11px] text-muted-foreground/60">
-                … showing the latest {MAX_RENDERED_LINES.toLocaleString()} of{" "}
-                {logs.length.toLocaleString()} lines
-              </div>
-            ) : null}
-            {(logs.length > MAX_RENDERED_LINES
-              ? logs.slice(-MAX_RENDERED_LINES)
-              : logs
-            ).map((line) => (
-              <LogLine key={line.seq} line={line} />
-            ))}
-          </>
-        )}
+          <p className="px-4 py-2 font-sans text-base text-mid">
+            {!deploymentId
+              ? "There is no deployment yet, so there is no log."
+              : paused
+                ? "Paused. Resume to load the log again."
+                : active
+                  ? "Waiting for the first line."
+                  : "Nothing to show."}
+          </p>
+        ) : null}
+        {shown.length < logs.length ? (
+          <p className="px-4 pb-1 font-sans text-mid">
+            Showing the latest {shown.length.toLocaleString()} of{" "}
+            {logs.length.toLocaleString()} lines.
+          </p>
+        ) : null}
+        {shown.map((line) => (
+          <LogLine key={line.seq} line={line} />
+        ))}
       </div>
+      {!following && logs.length > 0 ? (
+        <Button
+          size="sm"
+          className="absolute bottom-3 right-5"
+          onClick={() => {
+            toEnd();
+            setFollowing(true);
+          }}
+        >
+          Jump to latest
+        </Button>
+      ) : null}
     </div>
   );
 }

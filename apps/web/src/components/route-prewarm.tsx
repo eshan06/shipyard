@@ -8,7 +8,7 @@ import { NAV_ITEMS } from "@/components/layout/nav";
  * Dev-only route pre-warmer.
  *
  * Next's dev server compiles each route on its FIRST request, so the first
- * click on a side tab pays a one-off compile (~1s even with Turbopack) while
+ * click on a tab pays a one-off compile (~1s even with Turbopack) while
  * warm navigations are ~60ms. This quietly fetches the other dashboard routes
  * in the background shortly after the dashboard mounts — staggered so it never
  * competes with what the user is actually doing — so by the time they click a

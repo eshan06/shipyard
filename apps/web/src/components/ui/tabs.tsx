@@ -6,22 +6,20 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 /** The root Tabs container (controls the active tab). */
-const Tabs = TabsPrimitive.Root;
+export const Tabs = TabsPrimitive.Root;
 
 /**
- * The horizontal list of tab triggers.
- *
- * @param props - Radix TabsList props plus `className`.
- * @returns The rendered tab list.
+ * The row of tabs, ruled off from the panel below. It scrolls sideways instead
+ * of wrapping when a phone can't fit it.
  */
-const TabsList = React.forwardRef<
+export const TabsList = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.List>,
   React.ComponentPropsWithoutRef<typeof TabsPrimitive.List>
 >(({ className, ...props }, ref) => (
   <TabsPrimitive.List
     ref={ref}
     className={cn(
-      "inline-flex h-9 items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground",
+      "flex gap-6 overflow-x-auto overflow-y-hidden border-b border-ink [scrollbar-width:none]",
       className,
     )}
     {...props}
@@ -29,20 +27,15 @@ const TabsList = React.forwardRef<
 ));
 TabsList.displayName = TabsPrimitive.List.displayName;
 
-/**
- * A single clickable tab. Highlights when its panel is active.
- *
- * @param props - Radix TabsTrigger props plus `className`.
- * @returns The rendered tab trigger.
- */
-const TabsTrigger = React.forwardRef<
+/** One tab. The active one is bold with a heavy rule under it. */
+export const TabsTrigger = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.Trigger>,
   React.ComponentPropsWithoutRef<typeof TabsPrimitive.Trigger>
 >(({ className, ...props }, ref) => (
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      "inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1 text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow",
+      "h-10 shrink-0 whitespace-nowrap border-b-[3px] border-transparent pt-[3px] text-base text-mid -outline-offset-2 hover:text-ink data-[state=active]:border-ink data-[state=active]:font-bold data-[state=active]:text-ink coarse:h-11",
       className,
     )}
     {...props}
@@ -50,25 +43,5 @@ const TabsTrigger = React.forwardRef<
 ));
 TabsTrigger.displayName = TabsPrimitive.Trigger.displayName;
 
-/**
- * The panel associated with a tab. Visible only when its tab is active.
- *
- * @param props - Radix TabsContent props plus `className`.
- * @returns The rendered tab panel.
- */
-const TabsContent = React.forwardRef<
-  React.ElementRef<typeof TabsPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof TabsPrimitive.Content>
->(({ className, ...props }, ref) => (
-  <TabsPrimitive.Content
-    ref={ref}
-    className={cn(
-      "mt-2 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-      className,
-    )}
-    {...props}
-  />
-));
-TabsContent.displayName = TabsPrimitive.Content.displayName;
-
-export { Tabs, TabsList, TabsTrigger, TabsContent };
+/** The panel for one tab. */
+export const TabsContent = TabsPrimitive.Content;

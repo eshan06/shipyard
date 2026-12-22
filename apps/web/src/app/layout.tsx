@@ -1,29 +1,27 @@
-import { JetBrains_Mono, Space_Grotesk } from "next/font/google";
+import { Archivo, Chivo_Mono } from "next/font/google";
 
-import { DemoBadge } from "@/components/demo-mode";
+import { DemoNotice } from "@/components/demo-mode";
 import { Providers } from "@/components/providers";
 
 import type { Metadata, Viewport } from "next";
 
-
 import "./globals.css";
-import "./shipyard.css";
 
 /**
  * Self-hosted fonts via `next/font` (bundled at build, no runtime Google CDN
- * dependency / IP leak / CSP conflict). The CSS variables feed `--sans` /
- * `--mono` in `shipyard.css`.
+ * dependency / IP leak / CSP conflict). Archivo carries the whole interface;
+ * its width axis lets headings run slightly wide, like signage. Chivo Mono is
+ * only for logs, commit hashes, commands, and other literal strings.
  */
-const spaceGrotesk = Space_Grotesk({
+const archivo = Archivo({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-space-grotesk",
+  axes: ["wdth"],
+  variable: "--font-archivo",
   display: "swap",
 });
-const jetbrainsMono = JetBrains_Mono({
+const chivoMono = Chivo_Mono({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-jetbrains-mono",
+  variable: "--font-chivo-mono",
   display: "swap",
 });
 
@@ -31,18 +29,15 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: {
     default: "Shipyard",
-    template: "%s · Shipyard",
+    template: "%s | Shipyard",
   },
   description:
-    "Shipyard — disposable, full-stack preview environments for every pull request.",
+    "A temporary live environment for every pull request, torn down when it is no longer needed.",
 };
 
-/** Viewport + theme color configuration. */
+/** Viewport + theme color configuration (the page ground in each theme). */
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#0a0e1a" },
-  ],
+  themeColor: "#e4eae7",
 };
 
 /**
@@ -61,13 +56,13 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`dark ${spaceGrotesk.variable} ${jetbrainsMono.variable}`}
+      className={`${archivo.variable} ${chivoMono.variable} font-sans`}
       suppressHydrationWarning
     >
       <body>
+        {/* Demo builds only: installs the in-memory backend and says so. */}
+        <DemoNotice />
         <Providers>{children}</Providers>
-        {/* Demo builds only: installs the in-memory backend + shows the badge. */}
-        <DemoBadge />
       </body>
     </html>
   );

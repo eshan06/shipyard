@@ -5,125 +5,114 @@
 /**
  * Shipyard design tokens.
  *
- * A refined indigo/slate palette. Every token is an HSL triple consumed via
- * `hsl(var(--token))` in tailwind.config.ts, so light/dark are a single class
- * flip on <html>.
+ * The product schedules berths: environments arrive, work, and leave. The look
+ * follows a port's berth chart, so the palette is a foggy quay by day and the
+ * same harbour at night. Every token is an RGB triple used as
+ * `rgb(var(--token))`, so a theme is one class on <html>.
+ *
+ *   ground   the page
+ *   surface  anything that sits on the page: log panel, inputs, the future
+ *   water    time that has already passed on the chart, hover fills
+ *   ink      text and structural rules
+ *   mid      secondary text and input borders
+ *   line     hairlines
+ *   hull     a running environment
+ *   oxide    failure and destructive actions, nothing else
+ *   signal   work in progress, nothing else
+ *   pitch    the dark half of a signal-yellow mark, the same in both themes
  */
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222 47% 11%;
-
-    --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
-
-    --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
-
-    --primary: 243 75% 59%;
-    --primary-foreground: 0 0% 100%;
-
-    --secondary: 220 14% 96%;
-    --secondary-foreground: 222 47% 11%;
-
-    --muted: 220 14% 96%;
-    --muted-foreground: 220 9% 46%;
-
-    --accent: 220 14% 96%;
-    --accent-foreground: 222 47% 11%;
-
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 0 0% 100%;
-
-    --success: 142 71% 38%;
-    --success-foreground: 0 0% 100%;
-
-    --warning: 38 92% 45%;
-    --warning-foreground: 0 0% 100%;
-
-    --info: 217 91% 56%;
-    --info-foreground: 0 0% 100%;
-
-    --border: 220 13% 91%;
-    --input: 220 13% 91%;
-    --ring: 243 75% 59%;
-
-    --chart-1: 243 75% 59%;
-    --chart-2: 173 58% 39%;
-    --chart-3: 38 92% 50%;
-    --chart-4: 280 65% 60%;
-    --chart-5: 340 75% 55%;
-
-    --radius: 0.65rem;
+    --ground: 228 234 231;
+    --surface: 238 242 240;
+    --water: 210 222 219;
+    --ink: 11 43 51;
+    --mid: 64 89 95;
+    --line: 180 195 191;
+    --hull: 20 80 91;
+    --oxide: 155 51 34;
+    --signal: 244 196 0;
+    --pitch: 11 43 51;
+    color-scheme: light;
   }
 
   .dark {
-    --background: 224 36% 7%;
-    --foreground: 210 40% 98%;
-
-    --card: 222 33% 10%;
-    --card-foreground: 210 40% 98%;
-
-    --popover: 222 33% 10%;
-    --popover-foreground: 210 40% 98%;
-
-    --primary: 243 75% 66%;
-    --primary-foreground: 224 36% 7%;
-
-    --secondary: 220 22% 16%;
-    --secondary-foreground: 210 40% 98%;
-
-    --muted: 220 22% 16%;
-    --muted-foreground: 217 15% 65%;
-
-    --accent: 220 22% 18%;
-    --accent-foreground: 210 40% 98%;
-
-    --destructive: 0 63% 50%;
-    --destructive-foreground: 210 40% 98%;
-
-    --success: 142 64% 45%;
-    --success-foreground: 224 36% 7%;
-
-    --warning: 38 92% 55%;
-    --warning-foreground: 224 36% 7%;
-
-    --info: 217 91% 64%;
-    --info-foreground: 224 36% 7%;
-
-    --border: 220 20% 18%;
-    --input: 220 20% 20%;
-    --ring: 243 75% 66%;
-
-    --chart-1: 243 75% 66%;
-    --chart-2: 173 58% 49%;
-    --chart-3: 38 92% 58%;
-    --chart-4: 280 65% 68%;
-    --chart-5: 340 75% 62%;
+    --ground: 12 42 51;
+    --surface: 17 54 65;
+    --water: 7 33 42;
+    --ink: 226 236 233;
+    --mid: 163 186 187;
+    --line: 43 79 90;
+    --hull: 125 184 184;
+    --oxide: 238 138 112;
+    --signal: 246 201 21;
+    --pitch: 7 33 42;
+    color-scheme: dark;
   }
-}
 
-@layer base {
   * {
-    @apply border-border;
+    @apply border-line;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
   }
 
   body {
-    @apply bg-background text-foreground antialiased;
-    font-feature-settings:
-      "rlig" 1,
-      "calt" 1;
+    @apply bg-ground text-base text-ink antialiased;
+    font-variant-numeric: tabular-nums;
   }
 
-  /* Thin, theme-aware scrollbars for log panels and scroll areas. */
-  .scrollbar-thin::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+  /* One focus treatment for everything. */
+  :focus-visible {
+    outline: 2px solid rgb(var(--ink));
+    outline-offset: 2px;
   }
-  .scrollbar-thin::-webkit-scrollbar-thumb {
-    @apply rounded-full bg-border;
+
+  ::selection {
+    background: rgb(var(--signal));
+    color: rgb(var(--pitch));
   }
-  .scrollbar-thin::-webkit-scrollbar-track {
-    background: transparent;
+
+  input[type="search"]::-webkit-search-cancel-button {
+    display: none;
+  }
+
+  /* Pane-sized scrollers (logs, menus) get a quiet scrollbar. */
+  .scroll-quiet {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--line)) transparent;
+  }
+}
+
+@layer utilities {
+  /**
+   * The one piece of motion in the app: when a status changes, its mark is run
+   * up like a flag. It never plays on first render, only on a real change.
+   */
+  .hoist {
+    animation: hoist 420ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+
+  @keyframes hoist {
+    from {
+      clip-path: inset(100% 0 0 0);
+      transform: translateY(60%);
+    }
+    to {
+      clip-path: inset(0);
+      transform: none;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

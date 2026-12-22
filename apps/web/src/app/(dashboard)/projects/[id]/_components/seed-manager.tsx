@@ -1,68 +1,60 @@
 "use client";
 
-import { Database, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
 import useSWR from "swr";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { Select, Toggle } from "@/components/sy";
+import { SectionHeader } from "@/components/page-header";
+import { EmptyState, ErrorState, LoadingRows } from "@/components/states";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
-  DialogTitle,
 } from "@/components/ui/dialog";
+import { Field, Input, Textarea } from "@/components/ui/field";
+import { Select } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { Table, Td, Th, Tr } from "@/components/ui/table";
 import { api, ApiError } from "@/lib/api";
+import { SEED_KIND_LABEL } from "@/lib/labels";
 
 import type { ListResponse, SeedTemplate } from "@/lib/api-types";
 import type { SeedKind } from "@shipyard/core";
 
-/** Minimal dark-terminal input styling (no shared `.input` class exists). */
-const inputStyle: React.CSSProperties = {
-  width: "100%",
-  background: "var(--bg-elev, #0e1015)",
-  border: "1px solid var(--line)",
-  borderRadius: 7,
-  color: "var(--tx)",
-  fontFamily: "var(--mono)",
-  fontSize: 13,
-  padding: "8px 10px",
-  outline: "none",
-};
-
-/** Selectable seed kinds with friendly labels and source hints. */
-const KINDS: ReadonlyArray<{
-  value: SeedKind;
-  label: string;
-  hint: string;
-  placeholder: string;
-}> = [
-  {
-    value: "SQL",
-    label: "Inline SQL",
-    hint: "SQL statements run against a fresh preview database.",
+/** What each kind's source holds, and an example of one. */
+const KIND_SOURCE: Record<
+  SeedKind,
+  { label: string; hint: string; placeholder: string }
+> = {
+  SQL: {
+    label: "SQL",
+    hint: "Runs against each new preview's empty database.",
     placeholder: "INSERT INTO users (email) VALUES ('demo@example.com');",
   },
-  {
-    value: "SCRIPT",
-    label: "Script",
-    hint: "Path to a script executed to seed the environment.",
+  SCRIPT: {
+    label: "Script path",
+    hint: "A script in the repository that fills the database.",
     placeholder: "scripts/seed.ts",
   },
-  {
-    value: "SNAPSHOT",
+  SNAPSHOT: {
     label: "Snapshot",
-    hint: "Reference to a stored database snapshot to restore.",
+    hint: "A stored database snapshot to restore.",
     placeholder: "snapshots/2026-06-01-baseline",
   },
-];
+};
 
-/** Loose extraction of an API error message. */
-function errMessage(err: unknown, fallback: string): string {
-  return err instanceof ApiError ? err.message : fallback;
+const KIND_OPTIONS = (Object.keys(SEED_KIND_LABEL) as SeedKind[]).map(
+  (value) => ({ value, label: SEED_KIND_LABEL[value] }),
+);
+
+/** Report a failed request, with the API's reason when it gave one. */
+function reportError(title: string, err: unknown): void {
+  toast.error(title, {
+    description: err instanceof ApiError ? err.message : undefined,
+  });
 }
 
 /** The add/edit seed-template dialog. */
@@ -79,7 +71,6 @@ function SeedDialog({
   onOpenChange: (open: boolean) => void;
   onSaved: () => void;
 }): React.JSX.Element {
-  const isEdit = existing !== null;
   const [name, setName] = React.useState("");
   const [kind, setKind] = React.useState<SeedKind>("SQL");
   const [source, setSource] = React.useState("");
@@ -94,17 +85,17 @@ function SeedDialog({
     setIsDefault(existing?.isDefault ?? false);
   }, [open, existing]);
 
-  const kindMeta = KINDS.find((k) => k.value === kind);
-  const isSql = kind === "SQL";
-
   const canSubmit =
     name.trim().length > 0 && source.trim().length > 0 && !busy;
 
-  const handleSubmit = async (): Promise<void> => {
+  const onSubmit = async (
+    e: React.FormEvent<HTMLFormElement>,
+  ): Promise<void> => {
+    e.preventDefault();
     if (!canSubmit) return;
     setBusy(true);
     try {
-      if (isEdit && existing) {
+      if (existing) {
         const body: {
           name?: string;
           kind?: SeedKind;
@@ -116,12 +107,11 @@ function SeedDialog({
         if (source !== existing.source) body.source = source;
         if (isDefault !== existing.isDefault) body.isDefault = isDefault;
         if (Object.keys(body).length === 0) {
-          toast.info("No changes to save");
           onOpenChange(false);
           return;
         }
         await api.patch<SeedTemplate>(`/seeds/${existing.id}`, body);
-        toast.success(`Updated ${existing.name}`);
+        toast.success(`Saved ${name.trim()}`);
       } else {
         await api.post<SeedTemplate>(`/projects/${projectId}/seeds`, {
           name: name.trim(),
@@ -134,128 +124,89 @@ function SeedDialog({
       onSaved();
       onOpenChange(false);
     } catch (err) {
-      toast.error(errMessage(err, "Failed to save seed template"));
+      reportError("Couldn't save the template", err);
     } finally {
       setBusy(false);
     }
   };
 
+  const meta = KIND_SOURCE[kind];
   return (
     <Dialog open={open} onOpenChange={(o) => (busy ? null : onOpenChange(o))}>
       <DialogContent>
-        <DialogHeader>
-          <DialogTitle>
-            {isEdit ? `Edit ${existing?.name}` : "Add seed template"}
-          </DialogTitle>
-          <DialogDescription>
-            Seed templates populate a fresh preview database when an environment
-            is created.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div style={{ display: "grid", gap: 16 }}>
-          <div style={{ display: "grid", gap: 6 }}>
-            <label htmlFor="seed-name" style={{ fontSize: 12, color: "var(--tx-dim)" }}>
-              Name
-            </label>
-            <input
+        <DialogHeader
+          title={existing ? `Edit ${existing.name}` : "Add a seed template"}
+          description="A template fills a new preview's database, so it opens with data in it."
+        />
+        <form className="grid gap-5" onSubmit={(e) => void onSubmit(e)}>
+          <Field label="Name" htmlFor="seed-name">
+            <Input
               id="seed-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Demo data"
               autoComplete="off"
-              style={inputStyle}
             />
-          </div>
-
-          <div style={{ display: "grid", gap: 6 }}>
-            <label style={{ fontSize: 12, color: "var(--tx-dim)" }}>Kind</label>
+          </Field>
+          <Field label="Kind" htmlFor="seed-kind">
             <Select
+              id="seed-kind"
+              label="Kind"
               value={kind}
-              options={KINDS.map((k) => ({ value: k.value, label: k.label }))}
+              options={KIND_OPTIONS}
               onChange={(v) => setKind(v as SeedKind)}
-              width={220}
             />
-            <p className="psub" style={{ fontSize: 11.5 }}>
-              {kindMeta?.hint}
-            </p>
-          </div>
-
-          <div style={{ display: "grid", gap: 6 }}>
-            <label htmlFor="seed-source" style={{ fontSize: 12, color: "var(--tx-dim)" }}>
-              {isSql ? "SQL" : "Source"}
-            </label>
-            <textarea
+          </Field>
+          <Field label={meta.label} htmlFor="seed-source" hint={meta.hint}>
+            <Textarea
               id="seed-source"
               value={source}
               onChange={(e) => setSource(e.target.value)}
-              placeholder={kindMeta?.placeholder}
+              placeholder={meta.placeholder}
               spellCheck={false}
-              rows={isSql ? 6 : 2}
-              style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5 }}
+              rows={kind === "SQL" ? 6 : 2}
+              aria-describedby="seed-source-note"
+              className="font-mono"
             />
-          </div>
-
-          <div
-            style={{
-              display: "flex",
-              alignItems: "flex-start",
-              justifyContent: "space-between",
-              gap: 16,
-              border: "1px solid var(--line)",
-              borderRadius: 8,
-              padding: 12,
-            }}
-          >
-            <div style={{ minWidth: 0 }}>
-              <div
-                style={{
-                  fontSize: 12.5,
-                  fontWeight: 600,
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 6,
-                }}
-              >
-                <Star size={13} />
-                Default template
-              </div>
-              <p className="psub" style={{ marginTop: 3, fontSize: 11.5 }}>
-                Used automatically for new previews. Setting this unsets any
-                other default.
+          </Field>
+          <div className="flex items-start justify-between gap-6 border-t border-line pt-4">
+            <div>
+              <label htmlFor="seed-default" className="font-semibold">
+                Use for new previews
+              </label>
+              <p id="seed-default-note" className="text-sm text-mid">
+                This replaces the current default template.
               </p>
             </div>
-            <Toggle on={isDefault} onChange={setIsDefault} />
+            <Switch
+              id="seed-default"
+              checked={isDefault}
+              onCheckedChange={setIsDefault}
+              aria-describedby="seed-default-note"
+              className="mt-0.5"
+            />
           </div>
-        </div>
-
-        <DialogFooter>
-          <button
-            className="btn btn-ghost btn-sm"
-            onClick={() => onOpenChange(false)}
-            disabled={busy}
-          >
-            Cancel
-          </button>
-          <button
-            className="btn btn-primary btn-sm"
-            onClick={() => void handleSubmit()}
-            disabled={!canSubmit}
-          >
-            {isEdit ? "Save changes" : "Add template"}
-          </button>
-        </DialogFooter>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              disabled={busy}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={!canSubmit}>
+              {existing ? "Save changes" : "Add template"}
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );
 }
 
 /**
- * The project Seed Templates manager.
- *
- * Lists a project's seed templates and supports add (dialog), edit (dialog),
- * delete (confirm), and "make default" (a single template can be the default,
- * enforced server-side). Renders loading, empty, and error states with toasts.
+ * The project's seed templates: list, add, edit, delete, and choose the default
+ * (a single template can be the default, enforced server-side).
  */
 export function SeedManager({
   projectId,
@@ -271,14 +222,9 @@ export function SeedManager({
   const [editing, setEditing] = React.useState<SeedTemplate | null>(null);
   const [deleting, setDeleting] = React.useState<SeedTemplate | null>(null);
   const [defaultingId, setDefaultingId] = React.useState<string | null>(null);
-
   const items = seeds.data?.data ?? [];
 
-  const openAdd = (): void => {
-    setEditing(null);
-    setDialogOpen(true);
-  };
-  const openEdit = (s: SeedTemplate): void => {
+  const edit = (s: SeedTemplate | null): void => {
     setEditing(s);
     setDialogOpen(true);
   };
@@ -287,10 +233,10 @@ export function SeedManager({
     setDefaultingId(s.id);
     try {
       await api.patch<SeedTemplate>(`/seeds/${s.id}`, { isDefault: true });
-      toast.success(`${s.name} is now the default`);
+      toast.success(`New previews will use ${s.name}`);
       void seeds.mutate();
     } catch (err) {
-      toast.error(errMessage(err, "Failed to set default"));
+      reportError("Couldn't change the default template", err);
     } finally {
       setDefaultingId(null);
     }
@@ -303,148 +249,94 @@ export function SeedManager({
       toast.success(`Deleted ${deleting.name}`);
       void seeds.mutate();
     } catch (err) {
-      toast.error(errMessage(err, "Failed to delete seed template"));
+      reportError(`Couldn't delete ${deleting.name}`, err);
       throw err;
     }
   };
 
   return (
-    <div style={{ display: "grid", gap: 14 }}>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "flex-start",
-          justifyContent: "space-between",
-          gap: 16,
-          flexWrap: "wrap",
-        }}
-      >
-        <div style={{ minWidth: 0 }}>
-          <h3 style={{ fontSize: 15, fontWeight: 600 }}>Seed templates</h3>
-          <p className="psub" style={{ marginTop: 4 }}>
-            Define how fresh preview databases are populated.
-          </p>
-        </div>
-        <button className="btn btn-primary btn-sm" onClick={openAdd}>
-          <Plus size={13} />
-          Add template
-        </button>
-      </div>
+    <section>
+      <SectionHeader
+        title="Seed templates"
+        description="These fill a new preview's database, so it opens with data in it."
+        actions={<Button onClick={() => edit(null)}>Add template</Button>}
+      />
 
-      {seeds.isLoading ? (
-        <div className="empty">Loading templates…</div>
-      ) : seeds.error ? (
-        <div className="empty">
-          <div style={{ marginBottom: 10 }}>{seeds.error.message}</div>
-          <button
-            className="btn btn-outline btn-sm"
-            onClick={() => void seeds.mutate()}
-          >
-            Retry
-          </button>
-        </div>
+      {seeds.error && !seeds.data ? (
+        <ErrorState
+          title="Couldn't load seed templates"
+          description={seeds.error.message}
+          onRetry={() => void seeds.mutate()}
+        />
+      ) : seeds.isLoading ? (
+        <LoadingRows rows={3} label="Loading seed templates" />
       ) : items.length === 0 ? (
-        <div className="empty">
-          <Database
-            size={20}
-            style={{ display: "block", margin: "0 auto 10px", opacity: 0.6 }}
-          />
-          No seed templates yet — add a template to automatically seed data into
-          new preview databases.
-          <div style={{ marginTop: 14 }}>
-            <button className="btn btn-primary btn-sm" onClick={openAdd}>
-              <Plus size={13} />
-              Add template
-            </button>
-          </div>
-        </div>
+        <EmptyState
+          title="No templates yet"
+          description="Without one, new previews start with an empty database."
+        />
       ) : (
-        <div style={{ display: "grid", gap: 10 }}>
-          {items.map((s) => (
-            <div
-              key={s.id}
-              className="card"
-              style={{
-                display: "flex",
-                alignItems: "flex-start",
-                justifyContent: "space-between",
-                gap: 12,
-                padding: 16,
-              }}
-            >
-              <div style={{ minWidth: 0, display: "grid", gap: 6 }}>
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 8,
-                    flexWrap: "wrap",
-                  }}
-                >
-                  <span
-                    className="truncate"
-                    style={{ fontSize: 13, fontWeight: 600 }}
-                  >
-                    {s.name}
-                  </span>
-                  <span className="pill" style={{ textTransform: "uppercase" }}>
-                    {s.kind}
-                  </span>
+        <Table>
+          <thead>
+            <tr>
+              <Th>Name</Th>
+              <Th className="max-sm:hidden">Kind</Th>
+              <Th className="max-md:hidden">Source</Th>
+              <Th>
+                <span className="sr-only">Actions</span>
+              </Th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((s) => (
+              <Tr key={s.id}>
+                <Td>
+                  <span className="font-medium">{s.name}</span>
                   {s.isDefault ? (
-                    <span className="badge b-blue">
-                      <Star size={11} />
-                      Default
+                    <span className="block text-sm text-mid">
+                      Used for new previews
                     </span>
                   ) : null}
-                </div>
-                <p
-                  className="c-mono truncate"
-                  style={{
-                    color: "var(--tx-dim)",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                >
+                </Td>
+                <Td className="max-sm:hidden">{SEED_KIND_LABEL[s.kind]}</Td>
+                <Td className="max-w-80 truncate font-mono text-sm max-md:hidden">
                   {s.source}
-                </p>
-              </div>
-              <div
-                style={{
-                  display: "flex",
-                  flex: "none",
-                  alignItems: "center",
-                  gap: 6,
-                }}
-              >
-                {!s.isDefault ? (
-                  <button
-                    className="btn btn-ghost btn-sm"
-                    disabled={defaultingId === s.id}
-                    onClick={() => void makeDefault(s)}
+                </Td>
+                <Td className="w-px whitespace-nowrap text-right">
+                  {s.isDefault ? null : (
+                    <Button
+                      variant="quiet"
+                      size="sm"
+                      className="max-sm:hidden"
+                      disabled={defaultingId === s.id}
+                      aria-label={`Use ${s.name} for new previews`}
+                      onClick={() => void makeDefault(s)}
+                    >
+                      Make default
+                    </Button>
+                  )}
+                  <Button
+                    variant="quiet"
+                    size="sm"
+                    aria-label={`Edit ${s.name}`}
+                    onClick={() => edit(s)}
                   >
-                    <Star size={13} />
-                    Make default
-                  </button>
-                ) : null}
-                <button
-                  className="copybtn"
-                  onClick={() => openEdit(s)}
-                  aria-label={`Edit ${s.name}`}
-                >
-                  <Pencil size={13} />
-                </button>
-                <button
-                  className="copybtn"
-                  onClick={() => setDeleting(s)}
-                  aria-label={`Delete ${s.name}`}
-                >
-                  <Trash2 size={13} />
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
+                    Edit
+                  </Button>
+                  <Button
+                    variant="quiet"
+                    size="sm"
+                    className="text-oxide"
+                    aria-label={`Delete ${s.name}`}
+                    onClick={() => setDeleting(s)}
+                  >
+                    Delete
+                  </Button>
+                </Td>
+              </Tr>
+            ))}
+          </tbody>
+        </Table>
       )}
 
       <SeedDialog
@@ -454,16 +346,15 @@ export function SeedManager({
         onOpenChange={setDialogOpen}
         onSaved={() => void seeds.mutate()}
       />
-
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(o) => (o ? null : setDeleting(null))}
-        title={`Delete ${deleting?.name ?? "template"}?`}
-        description="This permanently removes the seed template. New previews will no longer use it. This cannot be undone."
-        confirmLabel="Delete"
-        confirmVariant="destructive"
+        title={`Delete ${deleting?.name ?? "this template"}?`}
+        description="New previews stop using it. This can't be undone."
+        confirmLabel="Delete template"
+        destructive
         onConfirm={handleDelete}
       />
-    </div>
+    </section>
   );
 }

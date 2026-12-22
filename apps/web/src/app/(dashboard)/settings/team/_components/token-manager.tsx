@@ -1,49 +1,39 @@
 "use client";
 
-import { KeyRound, Plus, ShieldAlert, Trash2 } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
-import useSWR from "swr";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { EmptyState, ErrorState, LoadingSkeleton } from "@/components/states";
-import { Badge } from "@/components/ui/badge";
+import { CopyButton } from "@/components/copy-button";
+import { SectionHeader } from "@/components/page-header";
+import { EmptyState, ErrorState, LoadingRows } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
-  DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Field, Input } from "@/components/ui/field";
+import { Table, Td, Th, Tr } from "@/components/ui/table";
 import { ANALYTICS_EVENTS, trackEvent } from "@/lib/analytics";
 import { api, ApiError } from "@/lib/api";
+import { useTeamTokens } from "@/lib/hooks";
 import { absoluteTime, relativeTime } from "@/lib/time";
-
-import { CopyButton } from "./copy-button";
 
 import type { ApiToken } from "@/lib/api-types";
 
-/** Loose extraction of an API error message. */
-function errMessage(err: unknown, fallback: string): string {
-  return err instanceof ApiError ? err.message : fallback;
+/** Report a failed request, with the API's reason when it gave one. */
+function reportError(title: string, err: unknown): void {
+  toast.error(title, {
+    description: err instanceof ApiError ? err.message : undefined,
+  });
 }
 
 /**
- * The create-token dialog. Collects a name and optional expiry, mints the
- * token, then swaps to a one-time reveal of the raw secret with a copy action
- * and a clear warning that it will never be shown again.
+ * The create-token dialog. Collects a name and optional expiry, creates the
+ * token, then swaps to a one-time reveal of the raw secret, which it says will
+ * not be shown again.
  */
 function CreateTokenDialog({
   teamId,
@@ -59,12 +49,12 @@ function CreateTokenDialog({
   const [name, setName] = React.useState("");
   const [expiresAt, setExpiresAt] = React.useState("");
   const [busy, setBusy] = React.useState(false);
-  // The raw token, held only in local state for a single reveal — never refetched.
+  // The raw token, held only in local state for a single reveal, never refetched.
   const [rawToken, setRawToken] = React.useState<string | null>(null);
 
-  // Reset the form/reveal whenever the dialog opens.
+  // Reset the form/reveal whenever the dialog opens, and drop the secret from
+  // memory as soon as it closes.
   React.useEffect(() => {
-    if (!open) return;
     setName("");
     setExpiresAt("");
     setRawToken(null);
@@ -73,54 +63,48 @@ function CreateTokenDialog({
 
   const canSubmit = name.trim().length > 0 && !busy;
 
-  const handleCreate = async (): Promise<void> => {
+  const onSubmit = async (
+    e: React.FormEvent<HTMLFormElement>,
+  ): Promise<void> => {
+    e.preventDefault();
     if (!canSubmit) return;
     setBusy(true);
     try {
       const result = await api.createTeamToken(teamId, {
         name: name.trim(),
         // Send an ISO string only when an expiry was chosen.
-        expiresAt: expiresAt
-          ? new Date(expiresAt).toISOString()
-          : undefined,
+        expiresAt: expiresAt ? new Date(expiresAt).toISOString() : undefined,
       });
       setRawToken(result.token);
       onCreated();
       trackEvent(ANALYTICS_EVENTS.apiTokenCreated, { teamId });
-      toast.success(`Created ${result.apiToken.name}`);
     } catch (err) {
-      toast.error(errMessage(err, "Failed to create token"));
+      reportError("Couldn't create the token", err);
     } finally {
       setBusy(false);
     }
   };
 
-  // The dialog cannot be dismissed while minting, nor accidentally during the
-  // one-time reveal of the raw secret (user must explicitly click Done).
-  const dismissable = !busy;
-
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        if (!dismissable) return;
-        onOpenChange(o);
-      }}
-    >
-      <DialogContent>
+    <Dialog open={open} onOpenChange={(o) => (busy ? null : onOpenChange(o))}>
+      <DialogContent
+        // A stray click must not lose a secret that can't be shown again.
+        onInteractOutside={(e) => {
+          if (rawToken !== null) e.preventDefault();
+        }}
+      >
         {rawToken === null ? (
           <>
-            <DialogHeader>
-              <DialogTitle>Create API token</DialogTitle>
-              <DialogDescription>
-                Mint a token for programmatic, non-interactive access to this
-                team. The secret is shown once at creation.
-              </DialogDescription>
-            </DialogHeader>
-
-            <div className="space-y-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="token-name">Name</Label>
+            <DialogHeader
+              title="Create an API token"
+              description="Scripts and CI use it to act for this team."
+            />
+            <form className="grid gap-5" onSubmit={(e) => void onSubmit(e)}>
+              <Field
+                label="Name"
+                htmlFor="token-name"
+                hint="Say where it's used, so you know what breaks if you revoke it."
+              >
                 <Input
                   id="token-name"
                   value={name}
@@ -128,20 +112,14 @@ function CreateTokenDialog({
                   placeholder="CI pipeline"
                   autoComplete="off"
                   spellCheck={false}
+                  aria-describedby="token-name-note"
                 />
-                <p className="text-xs text-muted-foreground">
-                  A label to recognise this token later (e.g. where it&apos;s
-                  used).
-                </p>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="token-expiry">
-                  Expiry{" "}
-                  <span className="font-normal text-muted-foreground">
-                    (optional)
-                  </span>
-                </Label>
+              </Field>
+              <Field
+                label="Expires"
+                htmlFor="token-expiry"
+                hint="Leave this empty for a token that doesn't expire."
+              >
                 <Input
                   id="token-expiry"
                   type="date"
@@ -150,69 +128,51 @@ function CreateTokenDialog({
                     .toISOString()
                     .slice(0, 10)}
                   onChange={(e) => setExpiresAt(e.target.value)}
+                  aria-describedby="token-expiry-note"
                 />
-                <p className="text-xs text-muted-foreground">
-                  Leave blank for a token that never expires.
-                </p>
-              </div>
-            </div>
-
-            <DialogFooter>
-              <Button
-                variant="outline"
-                onClick={() => onOpenChange(false)}
-                disabled={busy}
-              >
-                Cancel
-              </Button>
-              <Button onClick={() => void handleCreate()} disabled={!canSubmit}>
-                Create token
-              </Button>
-            </DialogFooter>
+              </Field>
+              <DialogFooter>
+                <Button
+                  variant="outline"
+                  onClick={() => onOpenChange(false)}
+                  disabled={busy}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={!canSubmit}>
+                  Create token
+                </Button>
+              </DialogFooter>
+            </form>
           </>
         ) : (
           <>
-            <DialogHeader>
-              <DialogTitle>Copy your API token</DialogTitle>
-              <DialogDescription>
-                This is the only time the token will be shown.
-              </DialogDescription>
-            </DialogHeader>
-
-            <div className="space-y-4">
-              <div
-                role="alert"
-                className="flex items-start gap-2.5 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm"
-              >
-                <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warning" />
-                <p className="text-foreground">
-                  Copy this token now and store it somewhere safe. For your
-                  security it is never displayed again and cannot be recovered.
-                </p>
+            <DialogHeader
+              title="Copy your token now"
+              description="Shipyard doesn't keep a copy, so this is the only time you'll see it."
+            />
+            <Field label="Token" htmlFor="token-value">
+              <div className="flex gap-2">
+                <Input
+                  id="token-value"
+                  readOnly
+                  value={rawToken}
+                  className="font-mono"
+                  onFocus={(e) => e.currentTarget.select()}
+                />
+                <CopyButton
+                  value={rawToken}
+                  what="token"
+                  showLabel
+                  size="default"
+                  variant="primary"
+                />
               </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="token-value">Token</Label>
-                <div className="flex items-center gap-2">
-                  <Input
-                    id="token-value"
-                    readOnly
-                    value={rawToken}
-                    className="font-mono text-xs"
-                    onFocus={(e) => e.currentTarget.select()}
-                  />
-                  <CopyButton
-                    value={rawToken}
-                    label="Copy API token"
-                    successMessage="Token copied to clipboard"
-                    variant="outline"
-                  />
-                </div>
-              </div>
-            </div>
-
+            </Field>
             <DialogFooter>
-              <Button onClick={() => onOpenChange(false)}>Done</Button>
+              <Button variant="outline" onClick={() => onOpenChange(false)}>
+                Done
+              </Button>
             </DialogFooter>
           </>
         )}
@@ -221,60 +181,20 @@ function CreateTokenDialog({
   );
 }
 
-/** A single token row with a revoke action. */
-function TokenRow({
-  token,
-  onRevoke,
-  canManage,
-}: {
-  token: ApiToken;
-  onRevoke: (token: ApiToken) => void;
-  canManage: boolean;
-}): React.JSX.Element {
-  const expired =
-    token.expiresAt != null && new Date(token.expiresAt).getTime() < Date.now();
-  return (
-    <TableRow>
-      <TableCell className="font-medium">{token.name}</TableCell>
-      <TableCell className="font-mono text-xs text-muted-foreground">
-        {token.prefix}…
-      </TableCell>
-      <TableCell className="text-xs text-muted-foreground">
-        {token.lastUsedAt ? relativeTime(token.lastUsedAt) : "Never"}
-      </TableCell>
-      <TableCell className="text-xs">
-        {token.expiresAt == null ? (
-          <span className="text-muted-foreground">No expiry</span>
-        ) : expired ? (
-          <Badge variant="destructive">Expired</Badge>
-        ) : (
-          <span className="text-muted-foreground">
-            {absoluteTime(token.expiresAt)}
-          </span>
-        )}
-      </TableCell>
-      {canManage ? (
-        <TableCell className="text-right">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-8 text-muted-foreground hover:text-destructive"
-            onClick={() => onRevoke(token)}
-            aria-label={`Revoke ${token.name}`}
-          >
-            <Trash2 className="size-4" />
-          </Button>
-        </TableCell>
-      ) : null}
-    </TableRow>
+/** When a token expires, or that it already has. */
+function Expiry({ token }: { token: ApiToken }): React.JSX.Element {
+  if (token.expiresAt == null) return <>Never</>;
+  const expired = new Date(token.expiresAt).getTime() < Date.now();
+  return expired ? (
+    <span className="text-oxide">Expired {absoluteTime(token.expiresAt)}</span>
+  ) : (
+    <>{absoluteTime(token.expiresAt)}</>
   );
 }
 
 /**
- * API tokens for the active team. Lists active tokens (safe metadata only) and,
- * for ADMIN/OWNER roles, supports creating a token — revealing the raw secret
- * exactly once with a copy action and a warning — and revoking tokens behind a
- * confirmation dialog. Renders loading, empty, and error states.
+ * API tokens for a team. Lists tokens (safe metadata only) and, for ADMIN/OWNER
+ * roles, creates them (showing the raw secret exactly once) and revokes them.
  */
 export function TokenManager({
   teamId,
@@ -283,11 +203,8 @@ export function TokenManager({
   teamId: string;
   canManageTokens: boolean;
 }): React.JSX.Element {
-  const tokens = useSWR(["team-tokens", teamId], () =>
-    api.listTeamTokens(teamId),
-  );
+  const tokens = useTeamTokens(teamId);
   const items = tokens.data?.data ?? [];
-
   const [createOpen, setCreateOpen] = React.useState(false);
   const [revoking, setRevoking] = React.useState<ApiToken | null>(null);
 
@@ -299,88 +216,85 @@ export function TokenManager({
       toast.success(`Revoked ${revoking.name}`);
       void tokens.mutate();
     } catch (err) {
-      toast.error(errMessage(err, "Failed to revoke token"));
+      reportError(`Couldn't revoke ${revoking.name}`, err);
       throw err;
     }
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="space-y-1">
-          <h3 className="flex items-center gap-2 text-base font-semibold">
-            <KeyRound className="size-4 text-muted-foreground" />
-            API tokens
-          </h3>
-          <p className="text-sm text-muted-foreground">
-            {canManageTokens
-              ? "Programmatic access tokens for this team."
-              : "Programmatic access tokens (read-only for your role)."}
-          </p>
-        </div>
-        {canManageTokens ? (
-          <Button size="sm" onClick={() => setCreateOpen(true)}>
-            <Plus className="size-4" />
-            Create token
-          </Button>
-        ) : null}
-      </div>
+    <section>
+      <SectionHeader
+        title="API tokens"
+        description={
+          canManageTokens
+            ? "Scripts and CI use these to act for this team."
+            : "Scripts and CI use these to act for this team. Only owners and admins can change them."
+        }
+        actions={
+          canManageTokens ? (
+            <Button onClick={() => setCreateOpen(true)}>Create token</Button>
+          ) : null
+        }
+      />
 
-      {tokens.isLoading ? (
-        <LoadingSkeleton rows={3} />
-      ) : tokens.error ? (
+      {tokens.error && !tokens.data ? (
         <ErrorState
-          description={
-            tokens.error instanceof Error
-              ? tokens.error.message
-              : "Couldn't load tokens"
-          }
+          title="Couldn't load API tokens"
+          description={tokens.error.message}
           onRetry={() => void tokens.mutate()}
         />
+      ) : tokens.isLoading ? (
+        <LoadingRows rows={3} label="Loading API tokens" />
       ) : items.length === 0 ? (
         <EmptyState
-          icon={KeyRound}
-          title="No API tokens"
-          description={
-            canManageTokens
-              ? "Create a token to grant non-interactive, programmatic access to this team."
-              : "This team has no API tokens yet."
-          }
-          action={
-            canManageTokens ? (
-              <Button size="sm" onClick={() => setCreateOpen(true)}>
-                <Plus className="size-4" />
-                Create token
-              </Button>
-            ) : undefined
-          }
+          title="No tokens yet"
+          description="Create one to deploy from CI or use the command line."
         />
       ) : (
-        <div className="overflow-hidden rounded-md border">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Prefix</TableHead>
-                <TableHead>Last used</TableHead>
-                <TableHead>Expires</TableHead>
+        <Table>
+          <thead>
+            <tr>
+              <Th>Name</Th>
+              <Th className="max-md:hidden">Starts with</Th>
+              <Th>Last used</Th>
+              <Th className="max-sm:hidden">Expires</Th>
+              {canManageTokens ? (
+                <Th>
+                  <span className="sr-only">Actions</span>
+                </Th>
+              ) : null}
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((token) => (
+              <Tr key={token.id}>
+                <Td className="font-medium">{token.name}</Td>
+                <Td className="font-mono text-sm max-md:hidden">
+                  {token.prefix}
+                </Td>
+                <Td>
+                  {token.lastUsedAt ? relativeTime(token.lastUsedAt) : "Never"}
+                </Td>
+                <Td className="max-sm:hidden">
+                  <Expiry token={token} />
+                </Td>
                 {canManageTokens ? (
-                  <TableHead className="text-right">Actions</TableHead>
+                  <Td className="w-px text-right">
+                    <Button
+                      variant="quiet"
+                      size="sm"
+                      className="text-oxide"
+                      aria-label={`Revoke ${token.name}`}
+                      onClick={() => setRevoking(token)}
+                    >
+                      Revoke
+                    </Button>
+                  </Td>
                 ) : null}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {items.map((token) => (
-                <TokenRow
-                  key={token.id}
-                  token={token}
-                  onRevoke={setRevoking}
-                  canManage={canManageTokens}
-                />
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+              </Tr>
+            ))}
+          </tbody>
+        </Table>
       )}
 
       <CreateTokenDialog
@@ -389,16 +303,15 @@ export function TokenManager({
         onOpenChange={setCreateOpen}
         onCreated={() => void tokens.mutate()}
       />
-
       <ConfirmDialog
         open={revoking !== null}
         onOpenChange={(o) => (o ? null : setRevoking(null))}
-        title={`Revoke ${revoking?.name ?? "token"}?`}
-        description="Any integration using this token will immediately lose access. This cannot be undone."
+        title={`Revoke ${revoking?.name ?? "this token"}?`}
+        description="Anything using it loses access straight away. This can't be undone."
         confirmLabel="Revoke token"
-        confirmVariant="destructive"
+        destructive
         onConfirm={handleRevoke}
       />
-    </div>
+    </section>
   );
 }

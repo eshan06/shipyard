@@ -1,16 +1,13 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
 import * as React from "react";
 
-import { Button, type ButtonProps } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
-  DialogTitle,
 } from "@/components/ui/dialog";
 
 /** Props for {@link ConfirmDialog}. */
@@ -19,30 +16,29 @@ export interface ConfirmDialogProps {
   open: boolean;
   /** Open-state change handler. */
   onOpenChange: (open: boolean) => void;
-  /** Dialog title. */
+  /** Dialog title, as a question naming the thing. */
   title: string;
-  /** Dialog body/description. */
+  /** What will happen, and whether it can be undone. */
   description: React.ReactNode;
-  /** Confirm button label (default "Confirm"). */
-  confirmLabel?: string;
-  /** Confirm button variant (default "default"). */
-  confirmVariant?: ButtonProps["variant"];
-  /** Async confirm handler; the dialog shows a spinner while it runs. */
+  /** The action, in the same words as the button that opened this. */
+  confirmLabel: string;
+  /** Whether the action destroys something. */
+  destructive?: boolean;
+  /** Async confirm handler; the dialog stays open and locked while it runs. */
   onConfirm: () => void | Promise<void>;
 }
 
 /**
- * A reusable confirmation dialog for irreversible/important actions. Shows a
- * loading spinner on the confirm button while the async handler runs and closes
- * itself on success.
+ * Asks before an important or irreversible action. Closes itself when the
+ * handler succeeds and stays open when it throws, so the user can try again.
  */
 export function ConfirmDialog({
   open,
   onOpenChange,
   title,
   description,
-  confirmLabel = "Confirm",
-  confirmVariant = "default",
+  confirmLabel,
+  destructive = false,
   onConfirm,
 }: ConfirmDialogProps): React.JSX.Element {
   const [busy, setBusy] = React.useState(false);
@@ -52,6 +48,8 @@ export function ConfirmDialog({
     try {
       await onConfirm();
       onOpenChange(false);
+    } catch {
+      // The handler has already told the user what went wrong.
     } finally {
       setBusy(false);
     }
@@ -60,24 +58,20 @@ export function ConfirmDialog({
   return (
     <Dialog open={open} onOpenChange={(o) => (busy ? null : onOpenChange(o))}>
       <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
+        <DialogHeader title={title} description={description} />
         <DialogFooter>
           <Button
             variant="outline"
             onClick={() => onOpenChange(false)}
             disabled={busy}
           >
-            Cancel
+            Keep as is
           </Button>
           <Button
-            variant={confirmVariant}
+            variant={destructive ? "dangerSolid" : "primary"}
             onClick={() => void handleConfirm()}
             disabled={busy}
           >
-            {busy ? <Loader2 className="size-4 animate-spin" /> : null}
             {confirmLabel}
           </Button>
         </DialogFooter>

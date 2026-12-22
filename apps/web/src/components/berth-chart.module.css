@@ -1,0 +1,170 @@
+/**
+ * Bars and time axis for the berth chart. Geometry (left/width) is set inline;
+ * everything that gives a bar its meaning is here. A bar repeats the pattern of
+ * its status mark, so the two read as the same thing.
+ */
+.root {
+  --bar: 22px;
+  --track: 38px;
+}
+
+@media (min-width: 768px) {
+  .root {
+    --bar: 26px;
+    --track: 56px;
+  }
+}
+
+/* Water up to now, open ground after it, ruled by the time axis. */
+.track {
+  position: relative;
+  height: var(--track);
+  overflow: hidden;
+  background: var(--grid);
+}
+
+.ruled {
+  background: var(--grid);
+}
+
+.now {
+  position: absolute;
+  inset-block: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: rgb(var(--ink));
+}
+
+.bar {
+  position: absolute;
+  top: calc((var(--track) - var(--bar)) / 2);
+  height: var(--bar);
+}
+
+/* A pointer target a little larger than the thinnest bars. */
+.bar::before {
+  content: "";
+  position: absolute;
+  inset: -6px -3px;
+}
+
+.idle {
+  background: linear-gradient(rgb(var(--mid)) 0 0) center / 100% 2px no-repeat;
+  opacity: 0.6;
+}
+
+.build {
+  z-index: 2;
+  border: 1.5px solid rgb(var(--pitch));
+  background: rgb(var(--signal));
+}
+
+.building {
+  z-index: 2;
+  border: 1.5px solid rgb(var(--ink));
+  background: repeating-linear-gradient(
+    90deg,
+    rgb(var(--signal)) 0 3px,
+    rgb(var(--pitch)) 3px 5px
+  );
+}
+
+.deploying {
+  z-index: 2;
+  border: 1.5px solid rgb(var(--ink));
+  background: repeating-linear-gradient(
+    90deg,
+    rgb(var(--signal)) 0 8px,
+    rgb(var(--pitch)) 8px 16px
+  );
+}
+
+.queued {
+  z-index: 2;
+  background:
+    linear-gradient(rgb(var(--surface)) 0 0) center / 6px 6px no-repeat,
+    rgb(var(--hull));
+}
+
+.live {
+  z-index: 1;
+  background: rgb(var(--hull));
+}
+
+.degraded {
+  z-index: 1;
+  background: linear-gradient(
+    rgb(var(--hull)) 0 30%,
+    rgb(var(--surface)) 30% 38%,
+    rgb(var(--oxide)) 38% 62%,
+    rgb(var(--surface)) 62% 70%,
+    rgb(var(--hull)) 70%
+  );
+}
+
+.earlier {
+  background: rgb(var(--hull) / 0.48);
+}
+
+.failed {
+  border: 1.5px solid rgb(var(--oxide));
+  background: repeating-linear-gradient(
+    135deg,
+    transparent 0 7px,
+    rgb(var(--oxide) / 0.45) 7px 8.5px
+  );
+}
+
+.closing {
+  border: 1.5px solid rgb(var(--mid));
+  background: repeating-linear-gradient(
+    135deg,
+    transparent 0 5px,
+    rgb(var(--mid) / 0.6) 5px 7px
+  );
+}
+
+/* Still ahead: outlined, not filled. The tip points at the stop time. */
+.ahead {
+  display: flex;
+}
+
+.aheadBody {
+  flex: 1;
+  min-width: 0;
+  border-block: 1.5px solid rgb(var(--hull));
+  background: rgb(var(--surface));
+}
+
+.aheadTip {
+  flex: none;
+  height: 100%;
+  width: 9px;
+  fill: rgb(var(--surface));
+  stroke: rgb(var(--hull));
+  stroke-width: 1.5;
+}
+
+.aheadEnd {
+  flex: none;
+  width: 4px;
+  background: rgb(var(--hull));
+}
+
+.commit {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  padding-left: 14px;
+  font-family: var(--font-chivo-mono), monospace;
+  font-size: 12px;
+  line-height: var(--bar);
+  white-space: nowrap;
+}
+
+.note {
+  position: absolute;
+  top: 0;
+  line-height: var(--track);
+  white-space: nowrap;
+}

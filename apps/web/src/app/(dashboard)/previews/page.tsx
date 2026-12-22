@@ -1,25 +1,24 @@
 "use client";
 
-import {
-  ExternalLink,
-  Filter,
-  Folder,
-  GitBranch,
-  GitPullRequest,
-  Globe,
-  Zap,
-} from "lucide-react";
-import Link from "next/link";
+import { ExternalLink } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import * as React from "react";
 
 import { PREVIEW_STATUS_DISPLAY } from "@shipyard/core/status";
 
-import { StatusBadge, statusColorVar } from "@/components/status-badge";
-import { Select } from "@/components/sy";
+import { PageHeader } from "@/components/page-header";
+import { PreviewName } from "@/components/preview-name";
+import { RowLink } from "@/components/row-link";
+import { EmptyState, ErrorState, LoadingRows } from "@/components/states";
+import { Status } from "@/components/status";
+import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
+import { Table, Td, Th, Tr } from "@/components/ui/table";
+import { clock, departureFor } from "@/lib/berth";
 import { usePreviews, useProjects } from "@/lib/hooks";
 import { previewOpenTarget } from "@/lib/preview-link";
-import { relativeTime } from "@/lib/time";
+import { absoluteTime, relativeTime } from "@/lib/time";
+import { useNow } from "@/lib/use-now";
 
 import type { Preview } from "@/lib/api-types";
 import type { PreviewStatus } from "@shipyard/core";
@@ -27,100 +26,96 @@ import type { PreviewStatus } from "@shipyard/core";
 /** Sentinel select value meaning "no filter". */
 const ALL = "__all__";
 
-/** A single preview card in the responsive grid. */
-function PreviewCard({ p }: { p: Preview }): React.JSX.Element {
-  const building = p.status === "BUILDING" || p.status === "DEPLOYING";
-  const live = p.status === "RUNNING";
+const STATUS_OPTIONS = [
+  { value: ALL, label: "All" },
+  ...(Object.keys(PREVIEW_STATUS_DISPLAY) as PreviewStatus[]).map((s) => ({
+    value: s,
+    label: PREVIEW_STATUS_DISPLAY[s].label,
+  })),
+];
+
+/** When a preview will stop by itself, or nothing if it isn't running. */
+function stopsLabel(p: Preview, now: number): string {
+  if (p.status !== "RUNNING" && p.status !== "DEGRADED") return "";
+  const departure = departureFor(p);
+  if (!departure) return "Pinned";
+  return departure.at > now ? clock(departure.at, now) : "Due now";
+}
+
+/** One preview in the list. */
+function PreviewRow({
+  p,
+  now,
+}: {
+  p: Preview;
+  now: number;
+}): React.JSX.Element {
   const openHref = p.url ? (previewOpenTarget(p).href ?? p.url) : null;
-
+  const title = p.pullRequest?.title ?? p.name;
   return (
-    <div
-      className="pvcard"
-      style={{ ["--statc" as string]: statusColorVar(p.status, "preview") }}
-    >
-      <div className="pv-top">
-        <div style={{ minWidth: 0 }}>
-          <div className="pv-id">
-            {p.isPinned ? <Zap size={13} className="pv-star" /> : null}
-            {p.pullRequest ? (
-              <span className="pr">PR #{p.pullRequest.number}</span>
-            ) : null}
-            <span className="nm">{p.slug}</span>
-          </div>
-          <div className="pv-proj">{p.project.name}</div>
-        </div>
-        <span className="pv-badge">
-          <StatusBadge status={p.status} kind="preview" />
+    <Tr interactive>
+      <Td className="w-32 max-sm:hidden">
+        <Status status={p.status} kind="preview" />
+      </Td>
+      <Td>
+        <RowLink href={`/previews/${p.id}`} className="font-medium">
+          <PreviewName number={p.pullRequest?.number} title={title} />
+        </RowLink>
+        <span className="block pl-10 text-sm text-mid xl:hidden">
+          {p.project.name}
+          {p.branch ? `, ${p.branch}` : ""}
         </span>
-      </div>
-
-      <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-        {p.branch ? (
-          <div className="meta">
-            <GitBranch />
-            <span className="truncate">{p.branch}</span>
-          </div>
-        ) : null}
-        {p.pullRequest ? (
-          <div className="meta">
-            <GitPullRequest />
-            <span className="truncate" style={{ color: "var(--tx-mid)" }}>
-              #{p.pullRequest.number} {p.pullRequest.title}
-            </span>
-          </div>
-        ) : null}
-      </div>
-
-      {building ? (
-        <div className="bprog indet">
-          <i />
-        </div>
-      ) : null}
-      {live && p.url ? (
-        <div className="pv-url">
-          <Globe />
-          <span className="u">{p.url}</span>
-        </div>
-      ) : null}
-
-      <div className="pv-foot">
-        <span className="pv-time">{relativeTime(p.lastActivityAt)}</span>
-        <div className="pv-actions">
-          {openHref ? (
-            <a
-              className="btn btn-ghost btn-sm"
-              href={openHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Open preview"
-            >
+        {/* No room for a column of its own on a phone. */}
+        <Status
+          status={p.status}
+          kind="preview"
+          className="flex pl-10 pt-0.5 text-sm sm:hidden"
+        />
+      </Td>
+      <Td className="whitespace-nowrap max-xl:hidden">{p.project.name}</Td>
+      <Td className="max-w-64 truncate text-mid max-xl:hidden">{p.branch}</Td>
+      <Td className="whitespace-nowrap max-md:hidden">{stopsLabel(p, now)}</Td>
+      <Td className="whitespace-nowrap text-mid max-sm:hidden">
+        <time
+          dateTime={p.lastActivityAt}
+          title={absoluteTime(p.lastActivityAt)}
+        >
+          {relativeTime(p.lastActivityAt, now)}
+        </time>
+      </Td>
+      <Td className="w-px text-right">
+        {openHref ? (
+          <Button
+            asChild
+            variant="quiet"
+            size="sm"
+            className="relative z-10 -my-1.5 underline decoration-mid underline-offset-4"
+          >
+            <a href={openHref} target="_blank" rel="noopener noreferrer">
               Open
-              <ExternalLink size={13} />
+              <ExternalLink aria-hidden />
+              <span className="sr-only">{title} in a new tab</span>
             </a>
-          ) : null}
-          <Link className="btn btn-outline btn-sm" href={`/previews/${p.id}`}>
-            Details
-          </Link>
-        </div>
-      </div>
-    </div>
+          </Button>
+        ) : null}
+      </Td>
+    </Tr>
   );
 }
 
 /**
- * The Previews list page: an "engineering terminal" grid of preview cards with
- * status + project filters. Each card shows a status stripe, project, branch/PR,
- * build progress / live URL, last activity, and quick actions (open URL,
- * details). Renders loading, empty, and error states.
+ * The Previews page: every preview in one table, filtered by project and
+ * status. A row opens the preview's page; "Open" goes to the environment.
  */
 export default function PreviewsPage(): React.JSX.Element {
   // Seed the project filter from the `?projectId=` query param so deep links
-  // from a project's "Previews" button land pre-filtered.
+  // from a project land pre-filtered.
   const searchParams = useSearchParams();
   const [status, setStatus] = React.useState<string>(ALL);
   const [projectId, setProjectId] = React.useState<string>(
     () => searchParams.get("projectId") ?? ALL,
   );
+  const now = useNow(false);
 
   const previews = usePreviews({
     status: status === ALL ? undefined : (status as PreviewStatus),
@@ -130,62 +125,91 @@ export default function PreviewsPage(): React.JSX.Element {
   const projects = useProjects();
 
   const items = previews.data?.data ?? [];
-
-  const projOpts = [
-    { value: ALL, label: "All projects" },
-    ...(projects.data?.data ?? []).map((proj) => ({
-      value: proj.id,
-      label: proj.name,
-    })),
-  ];
-  const statusOpts = [
-    { value: ALL, label: "All statuses" },
-    ...(Object.keys(PREVIEW_STATUS_DISPLAY) as PreviewStatus[]).map((s) => ({
-      value: s,
-      label: PREVIEW_STATUS_DISPLAY[s].label,
-    })),
+  const filtered = status !== ALL || projectId !== ALL;
+  const projectOptions = [
+    { value: ALL, label: "All" },
+    ...(projects.data?.data ?? []).map((p) => ({ value: p.id, label: p.name })),
   ];
 
   return (
-    <div className="page fade-in">
-      <div className="phead">
-        <div className="phead-l">
-          <h1 className="ptitle">Previews</h1>
-          <p className="psub">
-            Every live preview environment across your projects.
-          </p>
-        </div>
-        <div className="phead-r">
-          <Select
-            value={projectId}
-            options={projOpts}
-            onChange={setProjectId}
-            icon={Folder}
-            width={180}
-          />
-          <Select
-            value={status}
-            options={statusOpts}
-            onChange={setStatus}
-            icon={Filter}
-            width={180}
-          />
-        </div>
-      </div>
+    <>
+      <PageHeader
+        title="Previews"
+        summary={
+          previews.data?.nextCursor
+            ? `Showing the ${items.length} most recent.`
+            : null
+        }
+        actions={
+          <>
+            <Select
+              label="Project"
+              value={projectId}
+              options={projectOptions}
+              onChange={setProjectId}
+            />
+            <Select
+              label="Status"
+              value={status}
+              options={STATUS_OPTIONS}
+              onChange={setStatus}
+            />
+          </>
+        }
+      />
 
-      {previews.isLoading ? (
-        <div className="empty">Loading previews…</div>
-      ) : previews.error ? (
-        <div className="empty">{previews.error.message}</div>
+      {previews.error && !previews.data ? (
+        <ErrorState
+          title="Couldn't load previews"
+          description={previews.error.message}
+          onRetry={() => void previews.mutate()}
+        />
+      ) : previews.isLoading ? (
+        <LoadingRows rows={8} label="Loading previews" />
       ) : items.length === 0 ? (
-        <div className="empty">No previews match these filters.</div>
+        <EmptyState
+          title={filtered ? "No previews match" : "No previews yet"}
+          description={
+            filtered
+              ? "Nothing has this project and status together."
+              : "Open a pull request in a connected project and its preview appears here."
+          }
+          action={
+            filtered ? (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setStatus(ALL);
+                  setProjectId(ALL);
+                }}
+              >
+                Show all previews
+              </Button>
+            ) : null
+          }
+        />
       ) : (
-        <div className="pv-grid">
-          {items.map((p) => (
-            <PreviewCard key={p.id} p={p} />
-          ))}
-        </div>
+        <Table>
+          <thead>
+            <tr>
+              <Th className="max-sm:hidden">Status</Th>
+              <Th>Preview</Th>
+              <Th className="max-xl:hidden">Project</Th>
+              <Th className="max-xl:hidden">Branch</Th>
+              <Th className="max-md:hidden">Stops</Th>
+              <Th className="max-sm:hidden">Last activity</Th>
+              <Th>
+                <span className="sr-only">Open</span>
+              </Th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((p) => (
+              <PreviewRow key={p.id} p={p} now={now} />
+            ))}
+          </tbody>
+        </Table>
       )}
-    </div>
+    </>
   );
 }

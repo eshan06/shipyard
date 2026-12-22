@@ -1,70 +1,48 @@
 "use client";
 
-import {
-  Eye,
-  EyeOff,
-  KeyRound,
-  Lock,
-  Pencil,
-  Plus,
-  Trash2,
-} from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
 import useSWR from "swr";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { Select, Toggle } from "@/components/sy";
+import { SectionHeader } from "@/components/page-header";
+import { EmptyState, ErrorState, LoadingRows } from "@/components/states";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
-  DialogTitle,
 } from "@/components/ui/dialog";
+import { Field, Input } from "@/components/ui/field";
+import { Select } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { Table, Td, Th, Tr } from "@/components/ui/table";
 import { api, ApiError } from "@/lib/api";
+import { ENV_TARGET_LABEL } from "@/lib/labels";
 
 import type { EnvVar, ListResponse } from "@/lib/api-types";
 import type { EnvTarget } from "@shipyard/core";
 
-/** Minimal dark-terminal input styling (no shared `.input` class exists). */
-const inputStyle: React.CSSProperties = {
-  width: "100%",
-  background: "var(--bg-elev, #0e1015)",
-  border: "1px solid var(--line)",
-  borderRadius: 7,
-  color: "var(--tx)",
-  fontFamily: "var(--mono)",
-  fontSize: 13,
-  padding: "8px 10px",
-  outline: "none",
-};
-
-/** Selectable env targets with friendly labels. */
-const TARGETS: ReadonlyArray<{ value: EnvTarget; label: string; hint: string }> =
-  [
-    { value: "BOTH", label: "Build & Runtime", hint: "Available everywhere" },
-    { value: "BUILD", label: "Build only", hint: "Injected during the build" },
-    { value: "RUNTIME", label: "Runtime only", hint: "Injected at run time" },
-  ];
+const TARGET_OPTIONS = (Object.keys(ENV_TARGET_LABEL) as EnvTarget[]).map(
+  (value) => ({ value, label: ENV_TARGET_LABEL[value] }),
+);
 
 /** A valid POSIX-ish env key, mirroring the API's EnvKeySchema. */
 const ENV_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
-/** Loose extraction of an API error message. */
-function errMessage(err: unknown, fallback: string): string {
-  return err instanceof ApiError ? err.message : fallback;
+/** Report a failed request, with the API's reason when it gave one. */
+function reportError(title: string, err: unknown): void {
+  toast.error(title, {
+    description: err instanceof ApiError ? err.message : undefined,
+  });
 }
-
-/** The masked placeholder rendered for secret values (never revealable). */
-const SECRET_MASK = "••••••••••••";
 
 /**
  * The add/edit env-var dialog.
  *
  * On create, all fields are editable. On edit, the `key` is immutable (the API
- * fixes it for the row's lifetime) and the value field is left blank — a blank
+ * fixes it for the row's lifetime) and the value field is left blank: a blank
  * value means "leave the stored value unchanged", which is the safe default for
  * secrets that can never be revealed.
  */
@@ -81,7 +59,6 @@ function EnvVarDialog({
   onOpenChange: (open: boolean) => void;
   onSaved: () => void;
 }): React.JSX.Element {
-  const isEdit = existing !== null;
   const [key, setKey] = React.useState("");
   const [value, setValue] = React.useState("");
   const [target, setTarget] = React.useState<EnvTarget>("BOTH");
@@ -103,38 +80,36 @@ function EnvVarDialog({
 
   const keyError =
     key.length > 0 && !ENV_KEY_RE.test(key)
-      ? "Use letters, digits, and underscores; must not start with a digit."
+      ? "Use letters, digits, and underscores, and don't start with a digit."
       : null;
 
   // On create the value is required; on edit a blank value keeps the current one.
-  const valueRequired = !isEdit;
   const canSubmit =
     key.trim().length > 0 &&
     !keyError &&
-    (!valueRequired || value.length > 0) &&
+    (existing !== null || value.length > 0) &&
     !busy;
 
-  const handleSubmit = async (): Promise<void> => {
+  const onSubmit = async (
+    e: React.FormEvent<HTMLFormElement>,
+  ): Promise<void> => {
+    e.preventDefault();
     if (!canSubmit) return;
     setBusy(true);
     try {
-      if (isEdit && existing) {
+      if (existing) {
         // Only send fields that changed; omit value when left blank.
-        const body: {
-          value?: string;
-          target?: EnvTarget;
-          isSecret?: boolean;
-        } = {};
+        const body: { value?: string; target?: EnvTarget; isSecret?: boolean } =
+          {};
         if (value.length > 0) body.value = value;
         if (target !== existing.target) body.target = target;
         if (isSecret !== existing.isSecret) body.isSecret = isSecret;
         if (Object.keys(body).length === 0) {
-          toast.info("No changes to save");
           onOpenChange(false);
           return;
         }
         await api.patch<EnvVar>(`/env/${existing.id}`, body);
-        toast.success(`Updated ${existing.key}`);
+        toast.success(`Saved ${existing.key}`);
       } else {
         await api.post<EnvVar>(`/projects/${projectId}/env`, {
           key: key.trim(),
@@ -147,7 +122,7 @@ function EnvVarDialog({
       onSaved();
       onOpenChange(false);
     } catch (err) {
-      toast.error(errMessage(err, "Failed to save variable"));
+      reportError("Couldn't save the variable", err);
     } finally {
       setBusy(false);
     }
@@ -156,257 +131,113 @@ function EnvVarDialog({
   return (
     <Dialog open={open} onOpenChange={(o) => (busy ? null : onOpenChange(o))}>
       <DialogContent>
-        <DialogHeader>
-          <DialogTitle>
-            {isEdit ? `Edit ${existing?.key}` : "Add environment variable"}
-          </DialogTitle>
-          <DialogDescription>
-            {isEdit
-              ? "Update this variable. Leave the value blank to keep the stored value."
-              : "Add a project-scoped variable available to every preview in this project."}
-          </DialogDescription>
-        </DialogHeader>
-
-        <div style={{ display: "grid", gap: 16 }}>
-          <div style={{ display: "grid", gap: 6 }}>
-            <label htmlFor="env-key" style={{ fontSize: 12, color: "var(--tx-dim)" }}>
-              Key
-            </label>
-            <input
+        <DialogHeader
+          title={existing ? `Edit ${existing.key}` : "Add a variable"}
+          description={
+            existing
+              ? "Previews use the new value from their next deployment."
+              : "Every preview in this project gets it from its next deployment."
+          }
+        />
+        <form className="grid gap-5" onSubmit={(e) => void onSubmit(e)}>
+          <Field
+            label="Name"
+            htmlFor="env-key"
+            error={keyError}
+            hint={existing ? "The name can't be changed." : undefined}
+          >
+            <Input
               id="env-key"
               value={key}
               onChange={(e) => setKey(e.target.value)}
               placeholder="DATABASE_URL"
-              disabled={isEdit}
+              disabled={existing !== null}
               autoComplete="off"
               spellCheck={false}
               aria-invalid={keyError ? true : undefined}
-              aria-describedby={keyError ? "env-key-error" : undefined}
-              style={{
-                ...inputStyle,
-                borderColor: keyError ? "var(--red-line)" : "var(--line)",
-                opacity: isEdit ? 0.6 : 1,
-              }}
+              aria-describedby="env-key-note"
+              className="font-mono"
             />
-            {keyError ? (
-              <p id="env-key-error" style={{ fontSize: 11.5, color: "#ff8c82" }}>
-                {keyError}
-              </p>
-            ) : isEdit ? (
-              <p className="psub" style={{ fontSize: 11.5 }}>
-                The key is fixed once created.
-              </p>
-            ) : null}
-          </div>
-
-          <div style={{ display: "grid", gap: 6 }}>
-            <label htmlFor="env-value" style={{ fontSize: 12, color: "var(--tx-dim)" }}>
-              Value{" "}
-              {isEdit ? (
-                <span style={{ color: "var(--tx-faint)" }}>
-                  (optional — blank keeps current)
-                </span>
-              ) : null}
-            </label>
-            <div style={{ position: "relative" }}>
-              <input
+          </Field>
+          <Field
+            label="Value"
+            htmlFor="env-value"
+            hint={
+              existing
+                ? "Leave this empty to keep the stored value."
+                : undefined
+            }
+          >
+            <div className="flex">
+              <Input
                 id="env-value"
                 type={isSecret && !showValue ? "password" : "text"}
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
-                placeholder={
-                  isEdit && existing?.isSecret
-                    ? "Enter a new secret to rotate it"
-                    : "value"
-                }
                 autoComplete="off"
                 spellCheck={false}
-                style={{ ...inputStyle, paddingRight: 34 }}
+                aria-describedby={existing ? "env-value-note" : undefined}
+                className="font-mono"
               />
-              <button
-                type="button"
-                onClick={() => setShowValue((s) => !s)}
-                aria-label={showValue ? "Hide value" : "Show value"}
-                style={{
-                  position: "absolute",
-                  right: 8,
-                  top: "50%",
-                  transform: "translateY(-50%)",
-                  display: "grid",
-                  placeItems: "center",
-                  background: "none",
-                  border: "none",
-                  cursor: "pointer",
-                  color: "var(--tx-dim)",
-                  padding: 0,
-                }}
-              >
-                {showValue ? <EyeOff size={15} /> : <Eye size={15} />}
-              </button>
+              {isSecret ? (
+                <Button
+                  variant="outline"
+                  className="border-l-0 border-mid"
+                  aria-pressed={showValue}
+                  onClick={() => setShowValue((s) => !s)}
+                >
+                  {showValue ? "Hide" : "Show"}
+                </Button>
+              ) : null}
             </div>
-            {isEdit && existing?.isSecret && value.length === 0 ? (
-              <p className="psub" style={{ fontSize: 11.5 }}>
-                The current secret cannot be displayed. Type a new value to
-                rotate it.
-              </p>
-            ) : null}
-          </div>
-
-          <div style={{ display: "grid", gap: 6 }}>
-            <label style={{ fontSize: 12, color: "var(--tx-dim)" }}>Target</label>
+          </Field>
+          <Field label="Available" htmlFor="env-target">
             <Select
+              id="env-target"
+              label="Available"
               value={target}
-              options={TARGETS.map((t) => ({ value: t.value, label: t.label }))}
+              options={TARGET_OPTIONS}
               onChange={(v) => setTarget(v as EnvTarget)}
-              width={220}
             />
-            <p className="psub" style={{ fontSize: 11.5 }}>
-              {TARGETS.find((t) => t.value === target)?.hint}
-            </p>
-          </div>
-
-          <div
-            style={{
-              display: "flex",
-              alignItems: "flex-start",
-              justifyContent: "space-between",
-              gap: 16,
-              border: "1px solid var(--line)",
-              borderRadius: 8,
-              padding: 12,
-            }}
-          >
-            <div style={{ minWidth: 0 }}>
-              <div
-                style={{
-                  fontSize: 12.5,
-                  fontWeight: 600,
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 6,
-                }}
-              >
-                <Lock size={13} />
+          </Field>
+          <div className="flex items-start justify-between gap-6 border-t border-line pt-4">
+            <div>
+              <label htmlFor="env-secret" className="font-semibold">
                 Secret
-              </div>
-              <p className="psub" style={{ marginTop: 3, fontSize: 11.5 }}>
-                Encrypted at rest and never shown again after saving.
+              </label>
+              <p id="env-secret-note" className="text-sm text-mid">
+                Encrypted, and never shown again once saved.
               </p>
             </div>
-            <Toggle on={isSecret} onChange={setIsSecret} />
+            <Switch
+              id="env-secret"
+              checked={isSecret}
+              onCheckedChange={setIsSecret}
+              aria-describedby="env-secret-note"
+              className="mt-0.5"
+            />
           </div>
-        </div>
-
-        <DialogFooter>
-          <button
-            className="btn btn-ghost btn-sm"
-            onClick={() => onOpenChange(false)}
-            disabled={busy}
-          >
-            Cancel
-          </button>
-          <button
-            className="btn btn-primary btn-sm"
-            onClick={() => void handleSubmit()}
-            disabled={!canSubmit}
-          >
-            {isEdit ? "Save changes" : "Add variable"}
-          </button>
-        </DialogFooter>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              disabled={busy}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={!canSubmit}>
+              {existing ? "Save changes" : "Add variable"}
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );
 }
 
-/** A single env-var row in the table. */
-function EnvVarRow({
-  v,
-  onEdit,
-  onDelete,
-}: {
-  v: EnvVar;
-  onEdit: (v: EnvVar) => void;
-  onDelete: (v: EnvVar) => void;
-}): React.JSX.Element {
-  return (
-    <tr style={{ cursor: "default" }}>
-      <td>
-        <span
-          className="c-mono"
-          style={{ display: "flex", alignItems: "center", gap: 7, fontWeight: 500 }}
-        >
-          {v.isSecret ? (
-            <Lock size={13} style={{ color: "var(--amber)", flex: "none" }} />
-          ) : (
-            <KeyRound size={13} style={{ color: "var(--tx-dim)", flex: "none" }} />
-          )}
-          {v.key}
-        </span>
-      </td>
-      <td style={{ maxWidth: "16rem" }}>
-        {v.isSecret ? (
-          <span
-            className="c-mono"
-            title="Secret values are encrypted and can never be revealed."
-            aria-label="Hidden secret value"
-            style={{ color: "var(--tx-dim)", userSelect: "none" }}
-          >
-            {SECRET_MASK}
-          </span>
-        ) : (
-          <span
-            className="c-mono truncate"
-            style={{ color: "var(--tx-dim)", display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-          >
-            {v.value && v.value.length > 0 ? (
-              v.value
-            ) : (
-              <span style={{ fontStyle: "italic", opacity: 0.6 }}>empty</span>
-            )}
-          </span>
-        )}
-      </td>
-      <td>
-        <span className="pill">{v.target}</span>
-      </td>
-      <td>
-        {v.isSecret ? (
-          <span className="badge b-amber">
-            <Lock size={11} />
-            Secret
-          </span>
-        ) : (
-          <span className="badge b-gray">Plain</span>
-        )}
-      </td>
-      <td style={{ textAlign: "right" }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6 }}>
-          <button
-            className="copybtn"
-            onClick={() => onEdit(v)}
-            aria-label={`Edit ${v.key}`}
-          >
-            <Pencil size={13} />
-          </button>
-          <button
-            className="copybtn"
-            onClick={() => onDelete(v)}
-            aria-label={`Delete ${v.key}`}
-          >
-            <Trash2 size={13} />
-          </button>
-        </div>
-      </td>
-    </tr>
-  );
-}
-
 /**
- * The project Environment Variables & Secrets manager.
- *
- * Lists project-scoped env vars in a table (secrets are masked with a lock icon
- * and are never revealable), and supports add (dialog), edit (dialog), and
- * delete (confirm) with toasts. Renders loading, empty, and error states.
+ * The project's environment variables: list, add, edit, and delete. Secret
+ * values are never shown.
  */
 export function EnvManager({
   projectId,
@@ -421,15 +252,9 @@ export function EnvManager({
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<EnvVar | null>(null);
   const [deleting, setDeleting] = React.useState<EnvVar | null>(null);
-
   const items = env.data?.data ?? [];
-  const secretCount = items.filter((v) => v.isSecret).length;
 
-  const openAdd = (): void => {
-    setEditing(null);
-    setDialogOpen(true);
-  };
-  const openEdit = (v: EnvVar): void => {
+  const edit = (v: EnvVar | null): void => {
     setEditing(v);
     setDialogOpen(true);
   };
@@ -441,90 +266,83 @@ export function EnvManager({
       toast.success(`Deleted ${deleting.key}`);
       void env.mutate();
     } catch (err) {
-      toast.error(errMessage(err, "Failed to delete variable"));
+      reportError(`Couldn't delete ${deleting.key}`, err);
       throw err;
     }
   };
 
   return (
-    <div style={{ display: "grid", gap: 14 }}>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "flex-start",
-          justifyContent: "space-between",
-          gap: 16,
-          flexWrap: "wrap",
-        }}
-      >
-        <div style={{ minWidth: 0 }}>
-          <h3 style={{ fontSize: 15, fontWeight: 600 }}>Environment variables</h3>
-          <p className="psub" style={{ marginTop: 4 }}>
-            Project-scoped variables injected into every preview.
-            {items.length > 0
-              ? ` ${items.length} total${
-                  secretCount > 0 ? `, ${secretCount} secret` : ""
-                }.`
-              : ""}
-          </p>
-        </div>
-        <button className="btn btn-primary btn-sm" onClick={openAdd}>
-          <Plus size={13} />
-          Add variable
-        </button>
-      </div>
+    <section>
+      <SectionHeader
+        title="Environment variables"
+        description="Every preview in this project gets these."
+        actions={<Button onClick={() => edit(null)}>Add variable</Button>}
+      />
 
-      {env.isLoading ? (
-        <div className="empty">Loading variables…</div>
-      ) : env.error ? (
-        <div className="empty">
-          <div style={{ marginBottom: 10 }}>{env.error.message}</div>
-          <button
-            className="btn btn-outline btn-sm"
-            onClick={() => void env.mutate()}
-          >
-            Retry
-          </button>
-        </div>
+      {env.error && !env.data ? (
+        <ErrorState
+          title="Couldn't load environment variables"
+          description={env.error.message}
+          onRetry={() => void env.mutate()}
+        />
+      ) : env.isLoading ? (
+        <LoadingRows label="Loading environment variables" />
       ) : items.length === 0 ? (
-        <div className="empty">
-          <KeyRound
-            size={20}
-            style={{ display: "block", margin: "0 auto 10px", opacity: 0.6 }}
-          />
-          No environment variables yet — add variables and secrets here to make
-          them available to every preview in this project.
-          <div style={{ marginTop: 14 }}>
-            <button className="btn btn-primary btn-sm" onClick={openAdd}>
-              <Plus size={13} />
-              Add variable
-            </button>
-          </div>
-        </div>
+        <EmptyState
+          title="No variables yet"
+          description="Add the configuration and secrets your previews need to build and run."
+        />
       ) : (
-        <div className="tablewrap">
-          <table className="dtable">
-            <thead>
-              <tr>
-                <th>Key</th>
-                <th>Value</th>
-                <th>Target</th>
-                <th>Type</th>
-                <th style={{ textAlign: "right" }}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((v) => (
-                <EnvVarRow
-                  key={v.id}
-                  v={v}
-                  onEdit={openEdit}
-                  onDelete={setDeleting}
-                />
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table>
+          <thead>
+            <tr>
+              <Th>Name</Th>
+              <Th className="max-sm:hidden">Value</Th>
+              <Th className="max-md:hidden">Available</Th>
+              <Th>
+                <span className="sr-only">Actions</span>
+              </Th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((v) => (
+              <Tr key={v.id}>
+                <Td className="font-mono text-sm [overflow-wrap:anywhere]">
+                  {v.key}
+                </Td>
+                <Td className="max-w-80 truncate font-mono text-sm max-sm:hidden">
+                  {v.isSecret ? (
+                    <span className="font-sans text-mid">Secret, hidden</span>
+                  ) : v.value ? (
+                    v.value
+                  ) : (
+                    <span className="font-sans text-mid">Empty</span>
+                  )}
+                </Td>
+                <Td className="max-md:hidden">{ENV_TARGET_LABEL[v.target]}</Td>
+                <Td className="w-px whitespace-nowrap text-right">
+                  <Button
+                    variant="quiet"
+                    size="sm"
+                    aria-label={`Edit ${v.key}`}
+                    onClick={() => edit(v)}
+                  >
+                    Edit
+                  </Button>
+                  <Button
+                    variant="quiet"
+                    size="sm"
+                    className="text-oxide"
+                    aria-label={`Delete ${v.key}`}
+                    onClick={() => setDeleting(v)}
+                  >
+                    Delete
+                  </Button>
+                </Td>
+              </Tr>
+            ))}
+          </tbody>
+        </Table>
       )}
 
       <EnvVarDialog
@@ -534,20 +352,19 @@ export function EnvManager({
         onOpenChange={setDialogOpen}
         onSaved={() => void env.mutate()}
       />
-
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(o) => (o ? null : setDeleting(null))}
-        title={`Delete ${deleting?.key ?? "variable"}?`}
-        description={
+        title={`Delete ${deleting?.key ?? "this variable"}?`}
+        description={`Previews that need it may fail to build or start. ${
           deleting?.isSecret
-            ? "This permanently removes the secret. Any preview relying on it may fail to build or start. This cannot be undone."
-            : "This permanently removes the variable from this project. This cannot be undone."
-        }
-        confirmLabel="Delete"
-        confirmVariant="destructive"
+            ? "The secret can't be recovered."
+            : "This can't be undone."
+        }`}
+        confirmLabel="Delete variable"
+        destructive
         onConfirm={handleDelete}
       />
-    </div>
+    </section>
   );
 }

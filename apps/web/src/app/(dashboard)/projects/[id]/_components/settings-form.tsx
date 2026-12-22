@@ -1,36 +1,70 @@
 "use client";
 
-import { Archive, ArchiveRestore, Save, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { Toggle } from "@/components/sy";
+import { SectionHeader } from "@/components/page-header";
+import { SettingRow } from "@/components/setting-row";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/field";
+import { Switch } from "@/components/ui/switch";
 import { api, ApiError } from "@/lib/api";
 
 import type { Project } from "@/lib/api-types";
 
-/** Minimal dark-terminal input styling (no shared `.input` class exists). */
-const inputStyle: React.CSSProperties = {
-  width: "100%",
-  background: "var(--bg-elev, #0e1015)",
-  border: "1px solid var(--line)",
-  borderRadius: 7,
-  color: "var(--tx)",
-  fontFamily: "var(--mono)",
-  fontSize: 13,
-  padding: "8px 10px",
-  outline: "none",
-};
-
-/** Loose extraction of an API error message. */
-function errMessage(err: unknown, fallback: string): string {
-  return err instanceof ApiError ? err.message : fallback;
+/** Report a failed request, with the API's reason when it gave one. */
+function reportError(title: string, err: unknown): void {
+  toast.error(title, {
+    description: err instanceof ApiError ? err.message : undefined,
+  });
 }
 
-/** Editable deployment-behaviour settings, persisted via PATCH /projects/:id. */
-export function DeploySettingsCard({
+/** A whole, non-negative number of minutes, or `null` if it isn't one. */
+function parseMinutes(text: string): number | null {
+  const n = Number(text);
+  return text.trim() !== "" && Number.isInteger(n) && n >= 0 ? n : null;
+}
+
+/** A number of minutes, with its unit, and what's wrong when it isn't one. */
+function MinutesInput({
+  id,
+  value,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+}): React.JSX.Element {
+  const invalid = parseMinutes(value) === null;
+  return (
+    <div>
+      <div className="flex items-center gap-2">
+        <Input
+          id={id}
+          type="number"
+          min={0}
+          inputMode="numeric"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          aria-invalid={invalid || undefined}
+          aria-describedby={invalid ? `${id}-error` : `${id}-note`}
+          className="w-24 text-right"
+        />
+        minutes
+      </div>
+      {invalid ? (
+        <p id={`${id}-error`} role="alert" className="mt-1 text-sm text-oxide">
+          Enter a whole number.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** Editable deployment behaviour, persisted via PATCH /projects/:id. */
+export function DeploySettings({
   project,
   onSaved,
 }: {
@@ -48,182 +82,93 @@ export function DeploySettingsCard({
   );
   const [busy, setBusy] = React.useState(false);
 
-  // Re-sync when the upstream project changes (e.g. after a successful save).
-  React.useEffect(() => {
+  const reset = React.useCallback((): void => {
     setAutoDeployPrs(project.autoDeployPrs);
     setAutoStop(String(project.autoStopMinutes));
     setDestroyTtl(String(project.destroyTtlMinutes));
   }, [project]);
 
-  const autoStopNum = Number(autoStop);
-  const destroyTtlNum = Number(destroyTtl);
-  const autoStopError =
-    autoStop.trim() === "" || !Number.isInteger(autoStopNum) || autoStopNum < 0
-      ? "Enter a whole number of minutes (0 disables)."
-      : null;
-  const destroyTtlError =
-    destroyTtl.trim() === "" ||
-    !Number.isInteger(destroyTtlNum) ||
-    destroyTtlNum < 0
-      ? "Enter a whole number of minutes (0 disables)."
-      : null;
+  // Re-sync when the upstream project changes (e.g. after a successful save).
+  React.useEffect(reset, [reset]);
 
+  const autoStopMinutes = parseMinutes(autoStop);
+  const destroyTtlMinutes = parseMinutes(destroyTtl);
   const dirty =
     autoDeployPrs !== project.autoDeployPrs ||
-    autoStopNum !== project.autoStopMinutes ||
-    destroyTtlNum !== project.destroyTtlMinutes;
+    autoStopMinutes !== project.autoStopMinutes ||
+    destroyTtlMinutes !== project.destroyTtlMinutes;
+  const valid = autoStopMinutes !== null && destroyTtlMinutes !== null;
 
-  const canSave = dirty && !autoStopError && !destroyTtlError && !busy;
-
-  const handleSave = async (): Promise<void> => {
-    if (!canSave) return;
+  const onSubmit = async (
+    e: React.FormEvent<HTMLFormElement>,
+  ): Promise<void> => {
+    e.preventDefault();
+    if (!dirty || !valid || busy) return;
     setBusy(true);
     try {
       await api.patch<Project>(`/projects/${project.id}`, {
         autoDeployPrs,
-        autoStopMinutes: autoStopNum,
-        destroyTtlMinutes: destroyTtlNum,
+        autoStopMinutes,
+        destroyTtlMinutes,
       });
-      toast.success("Settings saved");
+      toast.success("Changes saved");
       onSaved();
     } catch (err) {
-      toast.error(errMessage(err, "Failed to save settings"));
+      reportError("Couldn't save the changes", err);
     } finally {
       setBusy(false);
     }
   };
 
-  const handleReset = (): void => {
-    setAutoDeployPrs(project.autoDeployPrs);
-    setAutoStop(String(project.autoStopMinutes));
-    setDestroyTtl(String(project.destroyTtlMinutes));
-  };
-
   return (
-    <div className="panel">
-      <div className="panel-head">
-        <span className="panel-title">Deployment behaviour</span>
-      </div>
-      <div style={{ padding: "16px 18px 18px", display: "grid", gap: 20 }}>
-        <p className="psub" style={{ marginTop: -2 }}>
-          Control how previews are created, idled, and reaped for this project.
-        </p>
-
-        <div
-          style={{
-            display: "flex",
-            alignItems: "flex-start",
-            justifyContent: "space-between",
-            gap: 16,
-          }}
+    <form className="max-w-3xl" onSubmit={(e) => void onSubmit(e)}>
+      <SectionHeader title="How previews behave" />
+      <div className="border-t border-ink">
+        <SettingRow
+          htmlFor="auto-deploy"
+          title="Deploy pull requests automatically"
+          description="Create a preview when a pull request opens, and update it on every push."
         >
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 13, fontWeight: 600 }}>
-              Auto-deploy pull requests
-            </div>
-            <p className="psub" style={{ marginTop: 3 }}>
-              Automatically create a preview when a pull request is opened or
-              updated.
-            </p>
-          </div>
-          <Toggle on={autoDeployPrs} onChange={setAutoDeployPrs} />
-        </div>
-
-        <div className="grid cols-2">
-          <div style={{ display: "grid", gap: 6 }}>
-            <label
-              htmlFor="auto-stop"
-              style={{ fontSize: 12, color: "var(--tx-dim)" }}
-            >
-              Auto-stop after (minutes)
-            </label>
-            <input
-              id="auto-stop"
-              type="number"
-              min={0}
-              inputMode="numeric"
-              value={autoStop}
-              onChange={(e) => setAutoStop(e.target.value)}
-              aria-invalid={autoStopError ? true : undefined}
-              style={{
-                ...inputStyle,
-                borderColor: autoStopError ? "var(--red-line)" : "var(--line)",
-              }}
-            />
-            {autoStopError ? (
-              <p style={{ fontSize: 11.5, color: "#ff8c82" }}>{autoStopError}</p>
-            ) : (
-              <p className="psub" style={{ fontSize: 11.5 }}>
-                Idle previews are stopped after this long. 0 disables.
-              </p>
-            )}
-          </div>
-
-          <div style={{ display: "grid", gap: 6 }}>
-            <label
-              htmlFor="destroy-ttl"
-              style={{ fontSize: 12, color: "var(--tx-dim)" }}
-            >
-              Destroy TTL (minutes)
-            </label>
-            <input
-              id="destroy-ttl"
-              type="number"
-              min={0}
-              inputMode="numeric"
-              value={destroyTtl}
-              onChange={(e) => setDestroyTtl(e.target.value)}
-              aria-invalid={destroyTtlError ? true : undefined}
-              style={{
-                ...inputStyle,
-                borderColor: destroyTtlError
-                  ? "var(--red-line)"
-                  : "var(--line)",
-              }}
-            />
-            {destroyTtlError ? (
-              <p style={{ fontSize: 11.5, color: "#ff8c82" }}>
-                {destroyTtlError}
-              </p>
-            ) : (
-              <p className="psub" style={{ fontSize: 11.5 }}>
-                Stopped previews are destroyed after this long. 0 disables.
-              </p>
-            )}
-          </div>
-        </div>
-
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "flex-end",
-            gap: 9,
-          }}
+          <Switch
+            id="auto-deploy"
+            checked={autoDeployPrs}
+            onCheckedChange={setAutoDeployPrs}
+            aria-describedby="auto-deploy-note"
+          />
+        </SettingRow>
+        <SettingRow
+          htmlFor="auto-stop"
+          title="Stop when idle"
+          description="How long a preview can go without activity before it stops. Pinned previews keep running."
         >
-          <button
-            className="btn btn-ghost btn-sm"
-            onClick={handleReset}
-            disabled={!dirty || busy}
-          >
-            Reset
-          </button>
-          <button
-            className="btn btn-primary btn-sm"
-            onClick={() => void handleSave()}
-            disabled={!canSave}
-          >
-            <Save size={14} />
-            Save changes
-          </button>
-        </div>
+          <MinutesInput id="auto-stop" value={autoStop} onChange={setAutoStop} />
+        </SettingRow>
+        <SettingRow
+          htmlFor="destroy-ttl"
+          title="Destroy after the pull request closes"
+          description="How long a preview is kept once its pull request is merged or closed, pinned or not."
+        >
+          <MinutesInput
+            id="destroy-ttl"
+            value={destroyTtl}
+            onChange={setDestroyTtl}
+          />
+        </SettingRow>
       </div>
-    </div>
+      <div className="mt-4 flex gap-2">
+        <Button type="submit" disabled={!dirty || !valid || busy}>
+          Save changes
+        </Button>
+        <Button variant="quiet" onClick={reset} disabled={!dirty || busy}>
+          Discard changes
+        </Button>
+      </div>
+    </form>
   );
 }
 
 /** Archive/unarchive + delete actions for a project. */
-export function DangerZoneCard({
+export function ProjectRemoval({
   project,
   onChanged,
 }: {
@@ -233,18 +178,20 @@ export function DangerZoneCard({
   const router = useRouter();
   const [archiveOpen, setArchiveOpen] = React.useState(false);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
+  const { isArchived } = project;
 
   const toggleArchive = async (): Promise<void> => {
     try {
       await api.patch<Project>(`/projects/${project.id}`, {
-        isArchived: !project.isArchived,
+        isArchived: !isArchived,
       });
-      toast.success(
-        project.isArchived ? "Project unarchived" : "Project archived",
-      );
+      toast.success(isArchived ? "Project unarchived" : "Project archived");
       onChanged();
     } catch (err) {
-      toast.error(errMessage(err, "Failed to update project"));
+      reportError(
+        `Couldn't ${isArchived ? "unarchive" : "archive"} the project`,
+        err,
+      );
       throw err;
     }
   };
@@ -255,111 +202,58 @@ export function DangerZoneCard({
       toast.success("Project deleted");
       router.push("/projects");
     } catch (err) {
-      toast.error(errMessage(err, "Failed to delete project"));
+      reportError("Couldn't delete the project", err);
       throw err;
     }
   };
 
   return (
-    <div className="panel" style={{ borderColor: "var(--red-line)" }}>
-      <div className="panel-head">
-        <span className="panel-title">Danger zone</span>
-      </div>
-      <div style={{ padding: "16px 18px 18px", display: "grid", gap: 14 }}>
-        <p className="psub" style={{ marginTop: -2 }}>
-          Irreversible and destructive actions for this project.
-        </p>
-
-        <div
-          className="card"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 14,
-            padding: 16,
-            flexWrap: "wrap",
-          }}
+    <section className="max-w-3xl">
+      <SectionHeader title="Archive or delete" />
+      <div className="border-t border-ink">
+        <SettingRow
+          title={isArchived ? "Unarchive this project" : "Archive this project"}
+          description={
+            isArchived
+              ? "Pull requests will get previews again."
+              : "Pull requests stop getting previews. Everything here is kept."
+          }
         >
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 13, fontWeight: 600 }}>
-              {project.isArchived ? "Unarchive project" : "Archive project"}
-            </div>
-            <p className="psub" style={{ marginTop: 3 }}>
-              {project.isArchived
-                ? "Restore this project so new previews can be created."
-                : "Hide this project and stop creating new previews. Existing data is kept."}
-            </p>
-          </div>
-          <button
-            className="btn btn-outline"
-            style={{ flex: "none" }}
-            onClick={() => setArchiveOpen(true)}
-          >
-            {project.isArchived ? (
-              <ArchiveRestore size={15} />
-            ) : (
-              <Archive size={15} />
-            )}
-            {project.isArchived ? "Unarchive" : "Archive"}
-          </button>
-        </div>
-
-        <div
-          className="card"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 14,
-            padding: 16,
-            flexWrap: "wrap",
-            borderColor: "var(--red-line)",
-            background: "var(--red-soft)",
-          }}
+          <Button variant="outline" onClick={() => setArchiveOpen(true)}>
+            {isArchived ? "Unarchive project" : "Archive project"}
+          </Button>
+        </SettingRow>
+        <SettingRow
+          title="Delete this project"
+          description="Removes its previews, environment variables, and seed templates for good."
         >
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 13, fontWeight: 600 }}>Delete project</div>
-            <p className="psub" style={{ marginTop: 3 }}>
-              Permanently delete this project and all of its previews, env vars,
-              and seed templates.
-            </p>
-          </div>
-          <button
-            className="btn btn-danger"
-            style={{ flex: "none" }}
-            onClick={() => setDeleteOpen(true)}
-          >
-            <Trash2 size={15} />
-            Delete
-          </button>
-        </div>
+          <Button variant="danger" onClick={() => setDeleteOpen(true)}>
+            Delete project
+          </Button>
+        </SettingRow>
       </div>
 
       <ConfirmDialog
         open={archiveOpen}
         onOpenChange={setArchiveOpen}
-        title={
-          project.isArchived ? "Unarchive this project?" : "Archive this project?"
-        }
+        title={`${isArchived ? "Unarchive" : "Archive"} ${project.name}?`}
         description={
-          project.isArchived
-            ? "New previews can be created again after unarchiving."
-            : "New previews will no longer be created. You can unarchive later."
+          isArchived
+            ? "New previews can be created again."
+            : "No new previews are created until you unarchive it."
         }
-        confirmLabel={project.isArchived ? "Unarchive" : "Archive"}
+        confirmLabel={isArchived ? "Unarchive project" : "Archive project"}
         onConfirm={toggleArchive}
       />
-
       <ConfirmDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
         title={`Delete ${project.name}?`}
-        description="This permanently deletes the project and everything attached to it — previews, environment variables, and seed templates. This cannot be undone."
+        description="This deletes the project with its previews, environment variables, and seed templates. It can't be undone."
         confirmLabel="Delete project"
-        confirmVariant="destructive"
+        destructive
         onConfirm={deleteProject}
       />
-    </div>
+    </section>
   );
 }

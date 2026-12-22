@@ -1,118 +1,58 @@
 import type { Config } from "tailwindcss";
-import tailwindcssAnimate from "tailwindcss-animate";
+import plugin from "tailwindcss/plugin";
+
+/** A theme color backed by an RGB-triple CSS variable from `globals.css`. */
+const token = (name: string): string => `rgb(var(--${name}) / <alpha-value>)`;
 
 /**
  * Tailwind configuration for the Shipyard dashboard.
  *
- * Uses class-based dark mode and a shadcn-style design-token system where every
- * color is driven by an HSL CSS variable defined in `globals.css`. This lets the
- * same component classes render correctly in both light and dark themes.
+ * Colors, type sizes, and radii are replaced rather than extended, so the
+ * design system is the only thing you can reach for: no stock grays, no
+ * rounded cards. Token meanings are documented in `src/app/globals.css`.
  */
 const config: Config = {
   darkMode: "class",
-  content: [
-    "./src/**/*.{ts,tsx}",
-    "./src/app/**/*.{ts,tsx}",
-    "./src/components/**/*.{ts,tsx}",
-  ],
+  content: ["./src/**/*.{ts,tsx}"],
   theme: {
-    container: {
-      center: true,
-      padding: "2rem",
-      screens: { "2xl": "1400px" },
+    colors: {
+      transparent: "transparent",
+      current: "currentColor",
+      ground: token("ground"),
+      surface: token("surface"),
+      water: token("water"),
+      ink: token("ink"),
+      mid: token("mid"),
+      line: token("line"),
+      hull: token("hull"),
+      oxide: token("oxide"),
+      signal: token("signal"),
+      pitch: token("pitch"),
+    },
+    borderRadius: { none: "0" },
+    fontSize: {
+      xs: ["12px", "16px"],
+      sm: ["13px", "18px"],
+      base: ["14px", "20px"],
+      md: ["16px", "22px"],
+      lg: ["18px", "24px"],
+      xl: ["26px", "32px"],
+    },
+    fontFamily: {
+      sans: ["var(--font-archivo)", "Helvetica Neue", "Arial", "sans-serif"],
+      mono: ["var(--font-chivo-mono)", "ui-monospace", "Menlo", "monospace"],
     },
     extend: {
-      colors: {
-        border: "hsl(var(--border))",
-        input: "hsl(var(--input))",
-        ring: "hsl(var(--ring))",
-        background: "hsl(var(--background))",
-        foreground: "hsl(var(--foreground))",
-        primary: {
-          DEFAULT: "hsl(var(--primary))",
-          foreground: "hsl(var(--primary-foreground))",
-        },
-        secondary: {
-          DEFAULT: "hsl(var(--secondary))",
-          foreground: "hsl(var(--secondary-foreground))",
-        },
-        destructive: {
-          DEFAULT: "hsl(var(--destructive))",
-          foreground: "hsl(var(--destructive-foreground))",
-        },
-        muted: {
-          DEFAULT: "hsl(var(--muted))",
-          foreground: "hsl(var(--muted-foreground))",
-        },
-        accent: {
-          DEFAULT: "hsl(var(--accent))",
-          foreground: "hsl(var(--accent-foreground))",
-        },
-        popover: {
-          DEFAULT: "hsl(var(--popover))",
-          foreground: "hsl(var(--popover-foreground))",
-        },
-        card: {
-          DEFAULT: "hsl(var(--card))",
-          foreground: "hsl(var(--card-foreground))",
-        },
-        // Semantic status palette (maps @shipyard/core StatusColorToken).
-        success: {
-          DEFAULT: "hsl(var(--success))",
-          foreground: "hsl(var(--success-foreground))",
-        },
-        warning: {
-          DEFAULT: "hsl(var(--warning))",
-          foreground: "hsl(var(--warning-foreground))",
-        },
-        info: {
-          DEFAULT: "hsl(var(--info))",
-          foreground: "hsl(var(--info-foreground))",
-        },
-        chart: {
-          1: "hsl(var(--chart-1))",
-          2: "hsl(var(--chart-2))",
-          3: "hsl(var(--chart-3))",
-          4: "hsl(var(--chart-4))",
-          5: "hsl(var(--chart-5))",
-        },
-      },
-      borderRadius: {
-        lg: "var(--radius)",
-        md: "calc(var(--radius) - 2px)",
-        sm: "calc(var(--radius) - 4px)",
-      },
-      fontFamily: {
-        sans: ["var(--font-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
-        mono: ["var(--font-mono)", "ui-monospace", "monospace"],
-      },
-      keyframes: {
-        "accordion-down": {
-          from: { height: "0" },
-          to: { height: "var(--radix-accordion-content-height)" },
-        },
-        "accordion-up": {
-          from: { height: "var(--radix-accordion-content-height)" },
-          to: { height: "0" },
-        },
-        "fade-in": {
-          from: { opacity: "0" },
-          to: { opacity: "1" },
-        },
-        "slide-up": {
-          from: { opacity: "0", transform: "translateY(8px)" },
-          to: { opacity: "1", transform: "translateY(0)" },
-        },
-      },
-      animation: {
-        "accordion-down": "accordion-down 0.2s ease-out",
-        "accordion-up": "accordion-up 0.2s ease-out",
-        "fade-in": "fade-in 0.2s ease-out",
-        "slide-up": "slide-up 0.25s ease-out",
-      },
+      maxWidth: { page: "1680px" },
     },
   },
-  plugins: [tailwindcssAnimate],
+  plugins: [
+    // Touch screens get larger targets. A variant rather than a screen, because
+    // a raw screen would switch off Tailwind's `max-*` variants.
+    plugin(({ addVariant }) => {
+      addVariant("coarse", "@media (pointer: coarse)");
+    }),
+  ],
 };
 
 export default config;

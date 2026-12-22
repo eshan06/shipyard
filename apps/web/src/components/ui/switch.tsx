@@ -6,31 +6,23 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * An accessible on/off toggle built on Radix `Switch`. The thumb slides between
- * states and the track color reflects the checked state.
- *
- * @param props - Radix Switch props plus `className`.
- * @returns The rendered switch control.
+ * An on/off control built on Radix `Switch`. Off is an open square on an empty
+ * track; on fills the track, so the state reads without color. Give it an
+ * `id` and a `<label htmlFor>`, or an `aria-label`.
  */
-const Switch = React.forwardRef<
+export const Switch = React.forwardRef<
   React.ElementRef<typeof SwitchPrimitives.Root>,
   React.ComponentPropsWithoutRef<typeof SwitchPrimitives.Root>
 >(({ className, ...props }, ref) => (
   <SwitchPrimitives.Root
+    ref={ref}
     className={cn(
-      "peer inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=unchecked]:bg-input",
+      "group relative inline-flex h-5 w-10 shrink-0 items-center border border-ink bg-surface transition-colors before:absolute before:-inset-3 before:content-[''] disabled:opacity-45 data-[state=checked]:bg-ink",
       className,
     )}
     {...props}
-    ref={ref}
   >
-    <SwitchPrimitives.Thumb
-      className={cn(
-        "pointer-events-none block h-4 w-4 rounded-full bg-background shadow-lg ring-0 transition-transform data-[state=checked]:translate-x-4 data-[state=unchecked]:translate-x-0",
-      )}
-    />
+    <SwitchPrimitives.Thumb className="block size-3 translate-x-[3px] border border-ink bg-surface transition-transform data-[state=checked]:translate-x-[23px]" />
   </SwitchPrimitives.Root>
 ));
 Switch.displayName = SwitchPrimitives.Root.displayName;
-
-export { Switch };

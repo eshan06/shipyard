@@ -1,24 +1,27 @@
 "use client";
 
-import {
-  ChevronRight,
-  CircleCheck,
-  Clock,
-  OctagonX,
-  RefreshCw,
-  Search,
-} from "lucide-react";
+import Link from "next/link";
 import * as React from "react";
 import { toast } from "sonner";
 
-import { CopyBtn, StatCard, Term, Toggle } from "@/components/sy";
+import { CopyButton } from "@/components/copy-button";
+import { PageHeader } from "@/components/page-header";
+import { PreviewName } from "@/components/preview-name";
+import { EmptyState, ErrorState, LoadingRows } from "@/components/states";
+import { Status } from "@/components/status";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/field";
+import { Switch } from "@/components/ui/switch";
 import { api, ApiError } from "@/lib/api";
-import { useDeployments } from "@/lib/hooks";
-import { relativeTime } from "@/lib/time";
+import { useDeployments, usePreviews } from "@/lib/hooks";
+import { absoluteTime, relativeTime } from "@/lib/time";
 import { formatDuration, shortSha } from "@/lib/utils";
 
-import type { TermLine } from "@/components/sy";
-import type { Build, Deployment } from "@/lib/api-types";
+import type {
+  Build,
+  Deployment,
+  PreviewPullRequestRef,
+} from "@/lib/api-types";
 
 /** A deployment row guaranteed to carry a build summary. */
 interface BuiltDeployment extends Deployment {
@@ -35,398 +38,208 @@ function isFailed(d: BuiltDeployment): boolean {
   return d.build.status === "FAILED" || d.status === "FAILED";
 }
 
-/**
- * Derive terminal log lines from a build's real error summary. Lines that read
- * like an error are tinted red; everything else is dimmed. Falls back to a
- * status-appropriate placeholder when the API gave us no summary — this list
- * also renders successful builds once "Show all builds" is on, so the fallback
- * must not claim failure.
- */
-function logLines(d: BuiltDeployment): TermLine[] {
-  const summary = d.build.errorSummary ?? d.errorSummary ?? "";
-  const raw = summary
-    .split(/\r?\n/)
-    .map((l) => l.replace(/\s+$/, ""))
-    .filter((l) => l.length > 0);
-  if (raw.length === 0) {
-    return [
-      isFailed(d)
-        ? { text: "Build failed — no error summary captured.", tone: "dim" }
-        : {
-            text: `Build ${d.build.status.toLowerCase()}${
-              d.build.imageTag ? ` — ${d.build.imageTag}` : ""
-            }.`,
-            tone: "dim",
-          },
-    ];
-  }
-  return raw.map((text) => {
-    const looksError = /error|fail|cannot|exception|fatal|✖|✗/i.test(text);
-    return { text, tone: looksError ? "red" : "dim" };
-  });
+/** One line about the loaded builds. */
+function summarize(built: readonly BuiltDeployment[], failed: number): string {
+  if (built.length === 0) return "";
+  const times = built.flatMap((d) =>
+    d.build.durationMs != null ? [d.build.durationMs] : [],
+  );
+  const average =
+    times.length > 0
+      ? ` A build takes ${formatDuration(times.reduce((a, b) => a + b, 0) / times.length)} on average.`
+      : "";
+  return `${failed} of the last ${built.length} builds failed.${average}`;
 }
 
-/** Props for {@link BuildCard}. */
-interface BuildCardProps {
-  deployment: BuiltDeployment;
-  open: boolean;
-  onToggle: () => void;
-  retrying: boolean;
-  onRetry: () => void;
-}
-
-/** A single failed-build card: a collapsed summary row + expandable log. */
-function BuildCard({
-  deployment,
-  open,
-  onToggle,
+/** One build: what it was for, what went wrong, and how to run it again. */
+function BuildEntry({
+  d,
+  pr,
   retrying,
   onRetry,
-}: BuildCardProps): React.JSX.Element {
-  const { build } = deployment;
-  const name = deployment.preview?.name ?? deployment.preview?.slug ?? "preview";
-  const slug = deployment.preview?.slug ?? "";
-  // This card also renders SUCCEEDED builds when "Show all builds" is on, so
-  // every label below is derived from the build's real status rather than
-  // assuming failure.
-  const failed = isFailed(deployment);
-  const errorText =
-    build.errorSummary ??
-    deployment.errorSummary ??
-    (failed ? "Build failed" : (build.imageTag ?? "Build succeeded"));
-  const when = relativeTime(build.finishedAt ?? deployment.finishedAt);
-  const lines = logLines(deployment);
-  const exit = build.exitCode ?? (failed ? 1 : 0);
-
+}: {
+  d: BuiltDeployment;
+  pr: PreviewPullRequestRef | null | undefined;
+  retrying: boolean;
+  onRetry: () => void;
+}): React.JSX.Element {
+  const failed = isFailed(d);
+  const error = d.build.errorSummary ?? d.errorSummary;
+  const when = d.build.finishedAt ?? d.finishedAt;
   return (
-    <div
-      className="card"
-      style={{
-        overflow: "hidden",
-        borderColor: open ? "var(--line-strong)" : undefined,
-      }}
-    >
-      <div
-        className="build-row"
-        style={{
-          alignItems: "center",
-          gap: 14,
-          padding: "15px 16px",
-          cursor: "pointer",
-        }}
-        onClick={onToggle}
-      >
-        <div style={{ minWidth: 0 }}>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              fontWeight: 600,
-              fontSize: 13.5,
-            }}
+    <li className="grid gap-x-8 gap-y-3 border-b border-line py-4 md:grid-cols-[8rem_minmax(0,1fr)_auto]">
+      <Status
+        status={failed ? "FAILED" : d.build.status}
+        kind="build"
+        className="self-start leading-5"
+      />
+      <div className="min-w-0">
+        <h2 className="text-base font-semibold">
+          <Link
+            href={`/deployments/${d.id}`}
+            className="underline-offset-4 hover:underline"
           >
-            <ChevronRight
-              size={14}
-              style={{
-                color: "var(--tx-faint)",
-                transform: open ? "rotate(90deg)" : "none",
-                transition: "transform .15s",
-                flex: "none",
-              }}
+            <PreviewName
+              number={pr?.number}
+              title={pr?.title ?? d.preview?.name ?? d.preview?.slug ?? "Preview"}
             />
-            <span
-              style={{
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
-              }}
-            >
-              {name}
+          </Link>
+        </h2>
+        <p className="mt-0.5 flex flex-wrap gap-x-5 text-mid">
+          <span className="font-mono text-sm leading-5">
+            {shortSha(d.commitSha)}
+          </span>
+          {d.build.durationMs != null ? (
+            <span>
+              {failed ? "Failed after" : "Took"}{" "}
+              {formatDuration(d.build.durationMs)}
             </span>
-          </div>
-          {slug ? (
-            <div className="meta" style={{ marginTop: 5, paddingLeft: 22 }}>
-              <span className="truncate">{slug}</span>
-            </div>
           ) : null}
-        </div>
-        <span className="mono" style={{ fontSize: 12, color: "var(--tx-mid)" }}>
-          {shortSha(deployment.commitSha)}
-        </span>
-        <div className="errline">
-          <ChevronRight size={13} className="chev" />
-          <span className="etext">{errorText}</span>
-        </div>
-        <span className="mono" style={{ fontSize: 12, color: "var(--tx-dim)" }}>
-          {formatDuration(build.durationMs)}
-        </span>
-        <span
-          className="mono"
-          style={{ fontSize: 12, color: "var(--tx-faint)" }}
-        >
-          {when}
-        </span>
-        <button
-          className="btn btn-outline btn-sm"
-          disabled={retrying}
-          onClick={(e) => {
-            e.stopPropagation();
-            onRetry();
-          }}
-        >
-          <RefreshCw size={13} className={retrying ? "spin" : undefined} />
-          {failed ? "Retry" : "Redeploy"}
-        </button>
+          {when ? (
+            <time dateTime={when} title={absoluteTime(when)}>
+              {relativeTime(when)}
+            </time>
+          ) : null}
+          {d.build.exitCode != null ? (
+            <span>Exit code {d.build.exitCode}</span>
+          ) : null}
+        </p>
+        {error ? (
+          <pre className="scroll-quiet mt-3 max-h-60 overflow-auto whitespace-pre-wrap border-l-4 border-oxide bg-surface px-3 py-2 font-mono text-sm [overflow-wrap:anywhere]">
+            {error.trim()}
+          </pre>
+        ) : failed ? (
+          <p className="mt-2">
+            The build didn&apos;t report a reason. Its log may say more.
+          </p>
+        ) : null}
       </div>
-      {open ? (
-        <div style={{ padding: "0 16px 16px" }}>
-          <Term
-            title={`build log · ${shortSha(deployment.commitSha)} · exit ${exit}`}
-            tag={build.status}
-            tagTone={failed ? "red" : "green"}
-            lines={lines}
-          />
-          <div style={{ display: "flex", gap: 9, marginTop: 12 }}>
-            <button
-              className="btn btn-primary btn-sm"
-              disabled={retrying}
-              onClick={onRetry}
-            >
-              <RefreshCw size={13} />
-              {failed ? "Retry build" : "Redeploy"}
-            </button>
-            <span className="btn btn-outline btn-sm" style={{ gap: 6 }}>
-              <CopyBtn text={errorText} />
-              Copy log
-            </span>
-          </div>
-        </div>
-      ) : null}
-    </div>
+      <div className="flex items-start gap-2">
+        {error ? (
+          <CopyButton value={error} what="error" showLabel size="default" />
+        ) : null}
+        <Button
+          variant="outline"
+          disabled={retrying}
+          onClick={onRetry}
+          aria-label={`${failed ? "Retry" : "Redeploy"} ${pr?.title ?? d.preview?.name ?? "this preview"}`}
+        >
+          {failed ? "Retry" : "Redeploy"}
+        </Button>
+      </div>
+    </li>
   );
 }
 
 /**
- * The Builds page: a failed-build triage view. It lists deployments whose
- * container build failed — preview, commit, the build's error summary, when it
- * failed, and a Retry action that re-deploys the preview's commit. A search
- * filters by preview slug/commit and a toggle reveals all builds (not just
- * failures). Renders loading, empty, and error states.
+ * The Builds page: failed builds with their error in place, ready to retry.
+ * Search narrows by preview or commit, and a switch adds the builds that worked.
  */
 export default function BuildsPage(): React.JSX.Element {
   const [query, setQuery] = React.useState("");
   const [showAll, setShowAll] = React.useState(false);
-  const [openId, setOpenId] = React.useState<string | null>(null);
   const [retryingId, setRetryingId] = React.useState<string | null>(null);
 
   const deployments = useDeployments({ limit: 100 });
-  const all = deployments.data?.data ?? [];
-
-  const built = React.useMemo(() => all.filter(hasBuild), [all]);
-
-  const failed = React.useMemo(() => built.filter(isFailed), [built]);
-
-  const rows = React.useMemo(() => {
-    const scoped = showAll ? built : failed;
-    const q = query.trim().toLowerCase();
-    if (!q) return scoped;
-    return scoped.filter((d) => {
-      const slug = d.preview?.slug ?? "";
-      const name = d.preview?.name ?? "";
-      return (
-        slug.toLowerCase().includes(q) ||
-        name.toLowerCase().includes(q) ||
-        d.commitSha.toLowerCase().includes(q)
-      );
-    });
-  }, [built, failed, showAll, query]);
-
-  // Build-success rate across the deployments that carried a build summary.
-  const succeeded = React.useMemo(
-    () => built.filter((d) => d.build.status === "SUCCEEDED").length,
-    [built],
+  const previews = usePreviews({ limit: 100 });
+  const prs = new Map(
+    previews.data?.data.map((p) => [p.id, p.pullRequest]) ?? [],
   );
-  const successPct =
-    built.length > 0 ? Math.round((succeeded / built.length) * 100) : null;
 
-  // Average build duration across builds that reported one.
-  const avgMs = React.useMemo(() => {
-    const durs = built
-      .map((d) => d.build.durationMs)
-      .filter((v): v is number => v != null);
-    if (durs.length === 0) return null;
-    return durs.reduce((a, b) => a + b, 0) / durs.length;
-  }, [built]);
+  const built = (deployments.data?.data ?? []).filter(hasBuild);
+  const failed = built.filter(isFailed);
+  const needle = query.trim().toLowerCase();
+  const rows = (showAll ? built : failed).filter((d) => {
+    const pr = prs.get(d.previewId);
+    return [
+      d.preview?.slug,
+      d.preview?.name,
+      d.commitSha,
+      pr ? `${pr.number} ${pr.title}` : null,
+    ].some((text) => text?.toLowerCase().includes(needle));
+  });
 
-  const isFiltering = query.trim().length > 0;
-
-  /** Re-deploy the preview behind a failed build. */
+  /** Re-deploy the preview behind a build. */
   const retry = async (d: BuiltDeployment): Promise<void> => {
     setRetryingId(d.id);
     try {
       await api.redeployPreview(d.previewId);
-      toast.success("Redeploy queued", {
-        description: d.preview?.name
-          ? `Rebuilding ${d.preview.name}.`
-          : undefined,
+      toast.success("Redeploy started", {
+        description: prs.get(d.previewId)?.title ?? d.preview?.name,
       });
       void deployments.mutate();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Retry failed");
+      toast.error("Couldn't redeploy this preview", {
+        description: err instanceof ApiError ? err.message : undefined,
+      });
     } finally {
       setRetryingId(null);
     }
   };
 
   return (
-    <div className="page fade-in">
-      <div className="phead">
-        <div className="phead-l">
-          <h1 className="ptitle">Builds</h1>
-          <p className="psub">
-            Triage failed container builds and re-run them in one click.
-          </p>
-        </div>
-        <div className="phead-r">
-          <div className="search">
-            <Search />
-            <input
-              placeholder="Filter preview or commit…"
+    <>
+      <PageHeader
+        title="Builds"
+        summary={summarize(built, failed.length)}
+        actions={
+          <>
+            <Input
+              type="search"
+              aria-label="Filter by preview or commit"
+              placeholder="Preview or commit"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              aria-label="Filter builds by preview or commit"
+              className="w-56"
             />
-          </div>
-          <Toggle on={showAll} onChange={setShowAll} label="Show all builds" />
-        </div>
-      </div>
+            <label className="flex h-9 items-center gap-2.5 pl-3 coarse:h-11">
+              <Switch checked={showAll} onCheckedChange={setShowAll} />
+              Show all builds
+            </label>
+          </>
+        }
+      />
 
-      <div className="grid cols-4" style={{ marginBottom: 18 }}>
-        <StatCard
-          label="Failed builds"
-          value={failed.length}
-          sub="last 100 deploys"
-          icon={OctagonX}
+      {deployments.error && !deployments.data ? (
+        <ErrorState
+          title="Couldn't load builds"
+          description={deployments.error.message}
+          onRetry={() => void deployments.mutate()}
         />
-        <StatCard
-          label="Build success"
-          value={successPct == null ? "—" : `${successPct}%`}
-          sub="rolling 100 deploys"
-          icon={CircleCheck}
-          iconTone="green"
+      ) : deployments.isLoading ? (
+        <LoadingRows label="Loading builds" />
+      ) : rows.length > 0 ? (
+        <ul className="border-t border-ink">
+          {rows.map((d) => (
+            <BuildEntry
+              key={d.id}
+              d={d}
+              pr={prs.get(d.previewId)}
+              retrying={retryingId === d.id}
+              onRetry={() => void retry(d)}
+            />
+          ))}
+        </ul>
+      ) : needle ? (
+        <EmptyState
+          title={`No ${showAll ? "" : "failed "}builds match “${query.trim()}”`}
+          description={
+            showAll
+              ? "Try a pull request number, a title, or the start of a commit."
+              : "Turn on “Show all builds” to search the ones that worked too."
+          }
         />
-        <StatCard
-          label="Avg build time"
-          value={formatDuration(avgMs)}
-          sub="across builds"
-          icon={Clock}
+      ) : showAll ? (
+        <EmptyState
+          title="No builds yet"
+          description="Each deployment builds its images first, and those builds appear here."
         />
-        <StatCard
-          label="Retries today"
-          value={0}
-          sub="this session"
-          icon={RefreshCw}
-          iconTone="blue"
-        />
-      </div>
-
-      {deployments.isLoading ? (
-        <div className="empty">Loading builds…</div>
-      ) : deployments.error ? (
-        <div className="panel" style={{ padding: "13px 16px", marginBottom: 16 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
-            <span
-              className="stat-ic"
-              style={{
-                color: "var(--red)",
-                background: "var(--red-soft)",
-                borderColor: "var(--red-line)",
-              }}
-            >
-              <OctagonX size={15} />
-            </span>
-            <div>
-              <div style={{ fontWeight: 600, fontSize: 13.5 }}>
-                Couldn’t load builds
-              </div>
-              <div
-                style={{ color: "var(--tx-dim)", fontSize: 12, marginTop: 2 }}
-              >
-                {deployments.error.message}
-              </div>
-            </div>
-            <button
-              className="btn btn-outline btn-sm"
-              style={{ marginLeft: "auto" }}
-              onClick={() => void deployments.mutate()}
-            >
-              <RefreshCw size={13} />
-              Retry
-            </button>
-          </div>
-        </div>
       ) : (
-        <>
-          {!showAll && failed.length > 0 ? (
-            <div
-              className="panel"
-              style={{
-                padding: "13px 16px",
-                marginBottom: 16,
-                display: "flex",
-                alignItems: "center",
-                gap: 11,
-              }}
-            >
-              <span
-                className="stat-ic"
-                style={{
-                  color: "var(--red)",
-                  background: "var(--red-soft)",
-                  borderColor: "var(--red-line)",
-                }}
-              >
-                <OctagonX size={15} />
-              </span>
-              <div>
-                <div style={{ fontWeight: 600, fontSize: 13.5 }}>
-                  {failed.length} failed{" "}
-                  {failed.length === 1 ? "build" : "builds"} in the last{" "}
-                  {built.length} deployments
-                </div>
-                <div
-                  style={{ color: "var(--tx-dim)", fontSize: 12, marginTop: 2 }}
-                >
-                  Expand a build to inspect its log, then retry to re-run the
-                  container build.
-                </div>
-              </div>
-            </div>
-          ) : null}
-
-          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            {rows.length > 0 ? (
-              rows.map((d) => (
-                <BuildCard
-                  key={d.id}
-                  deployment={d}
-                  open={openId === d.id}
-                  onToggle={() => setOpenId(openId === d.id ? null : d.id)}
-                  retrying={retryingId === d.id}
-                  onRetry={() => void retry(d)}
-                />
-              ))
-            ) : isFiltering ? (
-              <div className="empty">No builds match “{query}”.</div>
-            ) : showAll ? (
-              <div className="empty">No builds yet.</div>
-            ) : (
-              <div className="empty">No failed builds.</div>
-            )}
-          </div>
-        </>
+        <EmptyState
+          title="No failed builds"
+          description="When one fails, its error and a Retry button appear here."
+        />
       )}
-    </div>
+    </>
   );
 }
